@@ -63,6 +63,18 @@ struct GuardSocketTests {
         #expect(await answer.value == IPCResponse(ok: true, error: nil, decision: .allow, reason: nil))
     }
 
+    /// A1: nobody decided in Smalti, so the decision goes to Claude's own permission prompt.
+    @Test func delegationAnswersAsk() async throws {
+        let telemetry = try server()
+        defer { telemetry.stop() }
+        var requests = telemetry.requests().makeAsyncIterator()
+
+        let answer = send(guardLine("terraform destroy"))
+        try #require(await requests.next()).reply(.delegate("confírmalo aquí"))
+
+        #expect(await answer.value == IPCResponse(ok: true, error: nil, decision: .ask, reason: "confírmalo aquí"))
+    }
+
     @Test func denialCarriesItsReason() async throws {
         let telemetry = try server()
         defer { telemetry.stop() }

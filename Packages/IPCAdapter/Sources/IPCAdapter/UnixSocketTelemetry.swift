@@ -114,6 +114,7 @@ private struct Delivery: Sendable {
         switch decision {
         case .allow: IPCResponse(ok: true, error: nil, decision: .allow, reason: nil)
         case .deny(let reason): IPCResponse(ok: true, error: nil, decision: .deny, reason: reason)
+        case .delegate(let reason): IPCResponse(ok: true, error: nil, decision: .ask, reason: reason)
         }
     }
 }

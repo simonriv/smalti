@@ -1,9 +1,11 @@
 import Foundation
 
-/// What Smalti answers a guarded tool call: let it go through Claude's own permission flow, or refuse it.
+/// What Smalti answers a guarded tool call: let it go through Claude's own permission flow, refuse it, or (A1) hand
+/// the decision to Claude's own permission prompt because nobody decided in Smalti.
 public enum GuardDecision: Equatable, Sendable {
     case allow
     case deny(String)
+    case delegate(String)
 }
 
 /// A tool call the `smalti guard` CLI holds until Smalti answers (spec F7.5). `reply` must be called once.

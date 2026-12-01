@@ -60,9 +60,18 @@ enum HookOutput {
         + "\n"
 
     static func denial(_ reason: String) -> String {
+        decision("deny", reason)
+    }
+
+    /// A1: Claude asks the user with its own prompt, which also holds under `bypassPermissions`.
+    static func question(_ reason: String) -> String {
+        decision("ask", reason)
+    }
+
+    private static func decision(_ name: String, _ reason: String) -> String {
         let object: [String: Any] = [
             "hookSpecificOutput": [
-                "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
+                "hookEventName": "PreToolUse", "permissionDecision": name, "permissionDecisionReason": reason,
             ]
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
@@ -116,6 +125,7 @@ enum GuardCommand {
         switch (local, app?.decision) {
         case (.deny(let denial), _): HookOutput.denial(denial.reason)
         case (_, .deny?): HookOutput.denial(app?.reason ?? texts.unreachable)
+        case (_, .ask?): HookOutput.question(app?.reason ?? texts.unreachable)
         case (_, .allow?): ""
         case (.allow, nil): ""
         case (.ask, nil): HookOutput.denial(texts.unreachable)
