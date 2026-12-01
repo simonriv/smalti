@@ -170,7 +170,8 @@ struct ApprovalDelegationTests {
         #expect(
             log.all == [
                 .delegate(
-                    "Smalti: terraform destroy against PROD in rizaria. Nobody approved it on the Mac; confirm it here.")
+                    "Smalti: terraform destroy against PROD in rizaria. Nobody approved it on the Mac; confirm it here."
+                )
             ])
     }
 }
