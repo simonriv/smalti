@@ -61,6 +61,20 @@ struct FileApprovedCommandsTests {
         #expect(try String(contentsOf: file, encoding: .utf8) == "{roto")
     }
 
+    /// Final review (M1): a file that exists but cannot be read is not taken as empty, nor written over.
+    @Test func fileWithoutReadPermissionIsAnErrorAndIsKept() throws {
+        let store = FileApprovedCommands(directory: directory)
+        try store.replace(with: [entry])
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path) }
+        let fresh = FileApprovedCommands(directory: directory)
+
+        #expect(throws: ApprovedCommandsError.self) { try fresh.all() }
+        #expect(throws: ApprovedCommandsError.self) { try fresh.replace(with: []) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        #expect(try fresh.all() == [entry])
+    }
+
     @Test func otherVersionIsUnsupportedAndKept() throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let newer = #"{"version":2,"commands":[]}"#
@@ -98,6 +112,23 @@ struct KeyedCommandDigestTests {
         #expect(
             try KeyedCommandDigest(directory: directory).digest("pnpm db:push")
                 != KeyedCommandDigest(directory: other).digest("pnpm db:push"))
+    }
+
+    /// Final review (M2): a key that exists but cannot be read is an error, never silently replaced.
+    @Test func unreadableKeyIsAnErrorAndIsKept() throws {
+        let first = try KeyedCommandDigest(directory: directory).digest("x")
+        let key = directory.appending(path: "approved-commands.key").path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: key)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: key) }
+
+        #expect {
+            try KeyedCommandDigest(directory: directory).digest("x")
+        } throws: { error in
+            guard case ApprovedCommandsError.unreadable(let at, _) = error else { return false }
+            return at == key
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: key)
+        #expect(try KeyedCommandDigest(directory: directory).digest("x") == first)
     }
 
     @Test func keyIsOwnerOnly() throws {

@@ -272,22 +272,6 @@ struct ApprovalDelegationTests {
         #expect(!changes.items.contains { if case .delegated = $0 { true } else { false } })
     }
 
-    /// M7: a command the CLI cut is handed over with the oversized rule.
-    @Test func truncatedCommandIsDelegatedWithItsRule() {
-        let log = ReplyLog()
-        let approvals = approvals()
-        approvals.receive(request("terraform destroy", truncated: true, log: log))
-
-        approvals.screenLocked(true)
-
-        #expect(
-            log.all == [
-                .delegate(
-                    "Smalti: comando demasiado largo para revisarlo contra PROD en rizaria. Nadie lo aprobó en el Mac; confírmalo aquí."
-                )
-            ])
-    }
-
     @Test func delegatedReasonInEnglish() {
         let log = ReplyLog()
         let approvals = approvals(texts: .english)
@@ -332,5 +316,33 @@ struct ApprovalDelegationTests {
         #expect(ProjectNames.name(of: "/Users/u/dev/rizaria") == "rizaria")
         #expect(ProjectNames.name(of: "/Users/u/dev/rizaria/") == "rizaria")
         #expect(ProjectNames.name(of: "/") == "/")
+    }
+
+    // MARK: - Final review of A1
+
+    /// M5: a command the guard could not read whole is never handed over; it waits for the card.
+    @Test func commandTooNestedToJudgeIsNotHandedOver() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        var nested = "ls"
+        for _ in 0..<6 { nested = "bash -c '\(nested.replacing("'", with: #"'\''"#))'" }
+        approvals.receive(request(nested, log: log))
+        #expect(approvals.allPending.first?.delegateAt == nil)
+
+        approvals.screenLocked(true)
+        approvals.expire(now: t0.addingTimeInterval(300))
+
+        #expect(log.all.isEmpty)
+        #expect(approvals.allPending.count == 1)
+    }
+
+    @Test func truncatedCommandIsNotHandedOver() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", truncated: true, log: log))
+
+        approvals.screenLocked(true)
+
+        #expect(log.all.isEmpty)
     }
 }

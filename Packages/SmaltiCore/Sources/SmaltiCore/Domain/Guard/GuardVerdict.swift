@@ -68,6 +68,12 @@ public struct ApprovalSubject: Equatable, Sendable {
         findings.first { $0.environment.kind == environment.kind }
     }
 
+    /// Final review of A1: the guard read all of it. A command too long or too nested to read whole is never handed
+    /// to Claude's prompt (to a phone): it waits for the card.
+    public var isFullyJudged: Bool {
+        !findings.contains { $0.ruleID == ScreenToolUse.oversizedRuleID || $0.ruleID == ScreenToolUse.nestedRuleID }
+    }
+
     /// The command as a notification quotes it (final review: the command, not the rule).
     public var shortCommand: String {
         command.count > Self.shortCommandLength ? String(command.prefix(Self.shortCommandLength)) + "…" : command

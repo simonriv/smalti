@@ -43,7 +43,11 @@ public final class KeyedCommandDigest: CommandDigest, @unchecked Sendable {
     }
 
     private func storedKey() throws(ApprovedCommandsError) -> SymmetricKey? {
-        guard let data = FileManager.default.contents(atPath: path) else { return nil }
+        guard FileManager.default.fileExists(atPath: path) else { return nil }
+        // Final review: a key there but unreadable is an error; a new one would silently void every approval.
+        guard let data = FileManager.default.contents(atPath: path) else {
+            throw .unreadable(path: path, reason: "cannot be read")
+        }
         guard data.count == Self.keyBytes else { throw .unreadable(path: path, reason: "key of \(data.count) bytes") }
         return SymmetricKey(data: data)
     }

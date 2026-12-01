@@ -76,7 +76,8 @@ public final class AgentApprovals {
         let reply: @Sendable (GuardDecision) -> Void
         /// The exact text, only in memory, for «aprobar siempre»; nil when the CLI cut it.
         let command: String?
-        let acceptsQuestion: Bool
+        /// The CLI can print an `ask` and the guard read the whole command (final review).
+        let canBeHandedOver: Bool
     }
     private var lastKeyDecision: [PaneID: Date] = [:]
 
@@ -118,7 +119,7 @@ public final class AgentApprovals {
     public func screenLocked(_ isLocked: Bool) {
         isScreenLocked = isLocked
         guard isLocked, isDelegating else { return }
-        for entry in queue where entry.acceptsQuestion { delegate(entry.approval) }
+        for entry in queue where entry.canBeHandedOver { delegate(entry.approval) }
     }
 
     public func receive(_ request: GuardRequest) {
@@ -162,16 +163,17 @@ public final class AgentApprovals {
 
     private func enqueue(_ request: GuardRequest, _ subject: ApprovalSubject) {
         guard queue.count < Self.maximumPending else { return request.reply(.deny(texts.tooManyPending)) }
+        let canBeHandedOver = request.acceptsQuestion && subject.isFullyJudged
         let approval = PendingApproval(
             id: request.id, pane: request.pane, subject: subject, since: request.receivedAt,
             deadline: request.receivedAt.addingTimeInterval(timeout),
-            delegateAt: request.acceptsQuestion ? delegateAfter.map { request.receivedAt.addingTimeInterval($0) } : nil,
+            delegateAt: canBeHandedOver ? delegateAfter.map { request.receivedAt.addingTimeInterval($0) } : nil,
             project: projectRoot(request.use.cwd ?? home), canBeRemembered: !request.isTruncated)
-        let isHandedOverAtOnce = isScreenLocked && isDelegating && request.acceptsQuestion
+        let isHandedOverAtOnce = isScreenLocked && isDelegating && canBeHandedOver
         queue.append(
             Entry(
                 approval: approval, reply: request.reply, command: request.isTruncated ? nil : request.use.command,
-                acceptsQuestion: request.acceptsQuestion))
+                canBeHandedOver: canBeHandedOver))
         // Review 1 note: handed over at once, it never shows a card nor notifies about one.
         guard !isHandedOverAtOnce else { return delegate(approval) }
         onChange?(.waiting(approval))

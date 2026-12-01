@@ -28,7 +28,11 @@ public final class FileApprovedCommands: ApprovedCommands {
     private var path: String { file.path(percentEncoded: false) }
 
     public func all() throws(ApprovedCommandsError) -> [ApprovedCommand] {
-        guard let data = FileManager.default.contents(atPath: path) else { return [] }
+        guard FileManager.default.fileExists(atPath: path) else { return [] }
+        // Final review: there but unreadable (permissions, a folder) is not empty: it would be written over.
+        guard let data = FileManager.default.contents(atPath: path) else {
+            throw .unreadable(path: path, reason: "cannot be read")
+        }
         return try decode(data)
     }
 
