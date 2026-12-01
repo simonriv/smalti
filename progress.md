@@ -555,8 +555,8 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] T2 · `[guards] delegate_after_seconds`
 - [x] T3 · `AgentApprovals` delega
 - [x] T4 · Aprobaciones recordadas en el dominio
-- [x] T5 · `FileApprovedCommands` y `SHA256CommandDigest`
-- [ ] Revisión intermedia 1 + mutación
+- [x] T5 · `FileApprovedCommands` y `KeyedCommandDigest` (HMAC-SHA256 con clave por instalación, tras la revisión 1)
+- [x] Revisión intermedia 1 (1 importante, 9 menores, corregidos) + mutación 100 % (26/26 válidos)
 #### Bloque 2 · App
 - [ ] T6 · Composición, flags y bloqueo de pantalla
 - [ ] T7 · Tarjeta y atajo
