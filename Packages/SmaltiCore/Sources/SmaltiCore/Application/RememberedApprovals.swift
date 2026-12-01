@@ -5,6 +5,8 @@ public enum ApproveAlwaysOutcome: Equatable, Sendable {
     /// Approved, but not remembered: the CLI cut the command, or nothing remembers.
     case approvedOnly
     case nothingWaiting
+    /// The card changed a moment ago: the key press was meant for the previous command.
+    case tooSoon
 }
 
 /// «Aprobar siempre en este proyecto» (spec F7.5 A1): a command matches when its project, rule, environment and

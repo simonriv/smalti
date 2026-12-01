@@ -71,18 +71,23 @@ struct ReviewTwoFindingsTests {
         let content = ApprovalCardContent(
             approval: pending(), count: 1, workspace: "w", keys: .standard, now: t0, texts: .spanish)
 
-        #expect(content.footer == "⇧⌘↩ aprobar   ⇧⌘⎋ rechazar   vence en 10 min")
+        #expect(
+            content.footer
+                == "⇧⌘↩ aprobar   ⌥⇧⌘↩ aprobar siempre en este proyecto (contra PROD)   ⇧⌘⎋ rechazar   vence en 10 min")
         #expect(content.counter == "1 de 1")
     }
 
     @Test func unboundKeysFallBackToThePalette() throws {
         let keys = try Keymap.standard.overriding([
             try KeyChord.parse("cmd+shift+enter"): nil, try KeyChord.parse("cmd+shift+escape"): nil,
+            try KeyChord.parse("cmd+shift+option+enter"): nil,
         ])
         let content = ApprovalCardContent(
             approval: pending(), count: 1, workspace: "w", keys: keys, now: t0, texts: .spanish)
 
-        #expect(content.footer == "⌘K aprobar   ⌘K rechazar   vence en 10 min")
+        #expect(
+            content.footer
+                == "⌘K aprobar   ⌘K aprobar siempre en este proyecto (contra PROD)   ⌘K rechazar   vence en 10 min")
     }
 
     @Test func expiryNeverSaysZero() {

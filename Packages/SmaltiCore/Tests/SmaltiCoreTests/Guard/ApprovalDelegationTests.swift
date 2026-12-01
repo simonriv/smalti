@@ -110,6 +110,18 @@ struct ApprovalDelegationTests {
         #expect(approvals.allPending.isEmpty)
     }
 
+    /// Review 1 note: a request handed over at once never shows a card nor notifies about one.
+    @Test func requestDelegatedAtOnceIsNeverShownAsWaiting() {
+        let changes = ChangeLog()
+        let approvals = approvals(changes: changes)
+        approvals.screenLocked(true)
+
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+
+        #expect(!changes.items.contains { if case .waiting = $0 { true } else { false } })
+        #expect(changes.items.contains { if case .delegated = $0 { true } else { false } })
+    }
+
     @Test func unlockingKeepsTheCardForNewRequests() {
         let log = ReplyLog()
         let approvals = approvals()

@@ -148,7 +148,8 @@ struct GuardMutantKillerTests {
             $0.group == .approvals || $0.id == .secretsProtect
         }
 
-        #expect(entries.count == 3)
+        // A1: approve, approve always and reject, plus the secrets entry.
+        #expect(entries.count == 4)
         #expect(entries.allSatisfy { !$0.isCurrent })
     }
 

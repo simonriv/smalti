@@ -82,7 +82,7 @@ private struct Rows {
             CommandID.agentJump, .observatoryToggle, .observatoryPeriod, .observatoryFilter, .harnessSearch,
             .timelineToggle, .timelineSearch, .timelineCopy, .timelineCopyCall, .editorOpenBeside,
             .editorOpenLastEdited, .claudeIntegrationInstall, .claudeIntegrationUninstall,
-            .guardApprove, .guardReject, .secretsProtect, .secretsUnprotect,
+            .guardApprove, .guardApproveAlways, .guardReject, .secretsProtect, .secretsUnprotect,
         ].map(titled)
     }
 

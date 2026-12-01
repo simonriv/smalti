@@ -164,12 +164,14 @@ public final class AgentApprovals {
             deadline: request.receivedAt.addingTimeInterval(timeout),
             delegateAt: request.acceptsQuestion ? delegateAfter.map { request.receivedAt.addingTimeInterval($0) } : nil,
             project: projectRoot(request.use.cwd ?? home))
+        let isHandedOverAtOnce = isScreenLocked && isDelegating && request.acceptsQuestion
         queue.append(
             Entry(
                 approval: approval, reply: request.reply, command: request.isTruncated ? nil : request.use.command,
                 acceptsQuestion: request.acceptsQuestion))
+        // Review 1 note: handed over at once, it never shows a card nor notifies about one.
+        guard !isHandedOverAtOnce else { return delegate(approval) }
         onChange?(.waiting(approval))
-        if isScreenLocked, isDelegating, request.acceptsQuestion { delegate(approval) }
     }
 
     private func delegate(_ approval: PendingApproval) {
@@ -224,6 +226,19 @@ public final class AgentApprovals {
     @discardableResult
     public func approve(_ id: UUID) -> Bool {
         settle(id, with: .allow, approved: true)
+    }
+
+    /// A1, ⌥⇧⌘↩ on the pane: its oldest command, unless the card changed a moment ago.
+    public func approveAlwaysOldest(in pane: PaneID, now: Date) throws(ApprovedCommandsError) -> ApproveAlwaysOutcome {
+        if let last = lastKeyDecision[pane], now.timeIntervalSince(last) < Self.rereadInterval,
+            !pending(in: pane).isEmpty
+        {
+            return .tooSoon
+        }
+        guard let oldest = pending(in: pane).first else { return .nothingWaiting }
+        let outcome = try approveAlways(oldest.id)
+        lastKeyDecision[pane] = now
+        return outcome
     }
 
     /// A1: approves and remembers the command in its project. A command the CLI cut is approved but never

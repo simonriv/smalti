@@ -47,6 +47,25 @@ struct StatusMessage: Equatable {
         text: String(localized: "No commands are waiting in this pane (⌘J jumps to the waiting agent)"),
         isTransient: true)
 
+    // A1: approving at a distance.
+    static func approvalRemembered(_ project: String) -> StatusMessage {
+        StatusMessage(text: String(localized: "Approval saved in \(project)"), isTransient: true)
+    }
+    static let approvalDelegated = StatusMessage(
+        text: String(localized: "Approval handed to Claude"), isTransient: true)
+
+    static func allowedByRule(_ project: String) -> StatusMessage {
+        StatusMessage(text: String(localized: "Approved by a rule of \(project)"), isTransient: true)
+    }
+
+    static func approvalsForgotten(_ project: String) -> StatusMessage {
+        StatusMessage(text: String(localized: "Approvals of \(project) forgotten"), isTransient: true)
+    }
+
+    static func rememberedFailed(_ reason: String) -> StatusMessage {
+        StatusMessage(text: reason, isTransient: true)
+    }
+
     static func secretsProtected(_ project: String) -> StatusMessage {
         StatusMessage(text: String(localized: "Secrets protected in \(project)"), isTransient: true)
     }

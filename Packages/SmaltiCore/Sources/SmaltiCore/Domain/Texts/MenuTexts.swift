@@ -26,6 +26,7 @@ public struct MenuTexts: Sendable, Equatable {
             .portsToggle: "Puertos", .timelineToggle: "Timeline",
             .agentJump: "Ir al agente que espera", .workspaceRename: "Renombrar workspace…",
             .guardApprove: "Aprobar comando que espera", .guardReject: "Rechazar comando que espera",
+            .guardApproveAlways: "Aprobar siempre en este proyecto",
         ],
         system: [
             .services: "Servicios", .hide: "Ocultar Smalti", .hideOthers: "Ocultar otros", .showAll: "Mostrar todo",
@@ -48,7 +49,7 @@ public struct MenuTexts: Sendable, Equatable {
             .portsToggle: "Ports", .timelineToggle: "Timeline",
             .panesEqualize: "Equalize Panes", .agentJump: "Go to the Waiting Agent",
             .workspaceRename: "Rename Workspace…", .guardApprove: "Approve Waiting Command",
-            .guardReject: "Reject Waiting Command",
+            .guardReject: "Reject Waiting Command", .guardApproveAlways: "Always Approve in This Project",
         ],
         system: [
             .services: "Services", .hide: "Hide Smalti", .hideOthers: "Hide Others", .showAll: "Show All",

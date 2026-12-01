@@ -116,11 +116,32 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
     /// Approves or rejects the oldest command waiting in the focused pane.
     public static let guardApprove = CommandID(rawValue: "guard.approve")
     public static let guardReject = CommandID(rawValue: "guard.reject")
+    /// A1: approves the focused pane's oldest command and remembers it in its project.
+    public static let guardApproveAlways = CommandID(rawValue: "guard.approveAlways")
+    /// A1: forgets every command remembered in the focused pane's project.
+    public static let guardForgetAll = CommandID(rawValue: "guard.forgetAll")
     /// Writes or removes Smalti's deny rules in the focused pane's project.
     public static let secretsProtect = CommandID(rawValue: "secrets.protect")
     public static let secretsUnprotect = CommandID(rawValue: "secrets.unprotect")
 
     private static let guardApprovePrefix = "guard.approve."
+    private static let guardApproveAlwaysPrefix = "guard.approveAlways."
+    private static let guardForgetPrefix = "guard.forget."
+
+    /// ⌘K (A1): approves one waiting command for good, wherever it is.
+    public static func guardApproveAlways(id: UUID) -> CommandID {
+        CommandID(rawValue: guardApproveAlwaysPrefix + id.uuidString)
+    }
+
+    /// ⌘K (A1): forgets one remembered command of the focused pane's project, by its digest.
+    public static func guardForget(digest: String) -> CommandID {
+        CommandID(rawValue: guardForgetPrefix + digest)
+    }
+
+    /// The digest a «Olvidar…» entry forgets, if it is one.
+    public var forgottenDigest: String? {
+        rawValue.hasPrefix(Self.guardForgetPrefix) ? String(rawValue.dropFirst(Self.guardForgetPrefix.count)) : nil
+    }
     private static let guardRejectPrefix = "guard.reject."
 
     /// ⌘K: approves one waiting command, wherever it is.
@@ -134,6 +155,11 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
 
     /// The approval this command decides, if it names one.
     public var approval: ApprovalCommand? {
+        if rawValue.hasPrefix(Self.guardApproveAlwaysPrefix) {
+            return UUID(uuidString: String(rawValue.dropFirst(Self.guardApproveAlwaysPrefix.count))).map {
+                .approveAlways($0)
+            }
+        }
         if rawValue.hasPrefix(Self.guardApprovePrefix) {
             return UUID(uuidString: String(rawValue.dropFirst(Self.guardApprovePrefix.count))).map { .approve($0) }
         }
@@ -235,7 +261,8 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
             paletteOpen, layoutDwindle, layoutColumns, layoutMaster, panesEqualize, paneNew, paneClose,
             workspaceNew, workspaceRename, workspaceClose, configReload, agentJump, observatoryToggle,
             observatoryPeriod, historySearch, harnessSearch, editorOpenBeside, editorOpenLastEdited, observatoryFilter,
-            layoutImport, guardApprove, guardReject, secretsProtect, secretsUnprotect, projectRecent, projectSave,
+            layoutImport, guardApprove, guardReject, guardApproveAlways, secretsProtect, secretsUnprotect,
+            projectRecent, projectSave,
         ]
         + basics
         + appearance
@@ -262,6 +289,8 @@ extension Direction {
 public enum ApprovalCommand: Equatable, Sendable {
     case approve(UUID)
     case reject(UUID)
+    /// A1.
+    case approveAlways(UUID)
 }
 
 public enum NamedLayoutCommand: Equatable, Sendable {

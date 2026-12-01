@@ -15,6 +15,9 @@ final class ApprovalCardView: NSView {
     private let footer = NSStackView()
     private let approveKey: KbdView
     private let rejectKey: KbdView
+    /// A1: «aprobar siempre en este proyecto».
+    private let alwaysKey: KbdView
+    private let alwaysLabel = NSTextField(labelWithString: "")
     private let approveLabel = NSTextField(labelWithString: String(localized: "approve"))
     private let rejectLabel = NSTextField(labelWithString: String(localized: "reject"))
     private let expires = NSTextField(labelWithString: "")
@@ -28,6 +31,7 @@ final class ApprovalCardView: NSView {
         tokens = theme.approvalCard
         approveKey = KbdView("", theme: theme)
         rejectKey = KbdView("", theme: theme)
+        alwaysKey = KbdView("", theme: theme)
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = tokens.cornerRadius
@@ -60,7 +64,7 @@ final class ApprovalCardView: NSView {
         counter.font = theme.interfaceFont(size: tokens.footerFontSize, weight: 500)
         counter.textColor = tokens.body.nsColor
         counter.alignment = .right
-        for label in [approveLabel, rejectLabel, expires] {
+        for label in [approveLabel, alwaysLabel, rejectLabel, expires] {
             label.font = theme.interfaceFont(size: tokens.footerFontSize, weight: 500)
             label.textColor = tokens.body.nsColor
         }
@@ -70,6 +74,10 @@ final class ApprovalCardView: NSView {
         footer.addArrangedSubview(approveKey)
         footer.addArrangedSubview(approveLabel)
         footer.setCustomSpacing(tokens.gap * 2, after: approveLabel)
+        footer.addArrangedSubview(alwaysKey)
+        footer.addArrangedSubview(alwaysLabel)
+        footer.setCustomSpacing(tokens.gap * 2, after: alwaysLabel)
+        alwaysLabel.setAccessibilityIdentifier("smalti.approvalAlways")
         footer.addArrangedSubview(rejectKey)
         footer.addArrangedSubview(rejectLabel)
         footer.setCustomSpacing(tokens.gap * 2, after: rejectLabel)
@@ -103,6 +111,8 @@ final class ApprovalCardView: NSView {
         counter.stringValue = content.counter
         approveKey.text = content.approveKeys
         rejectKey.text = content.rejectKeys
+        alwaysKey.text = content.alwaysKeys
+        alwaysLabel.stringValue = content.alwaysText
         expires.stringValue = content.expiresText
         footer.setAccessibilityLabel(content.footer)
         setAccessibilityValue(content.counter)

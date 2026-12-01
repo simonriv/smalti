@@ -237,4 +237,42 @@ struct RememberedApprovalsTests {
 
         #expect(store.stored.count == 1)
     }
+
+    // MARK: - The key on the focused pane
+
+    @Test func approveAlwaysOldestRemembersThePanesFirst() throws {
+        let store = InMemoryApprovedCommands()
+        let approvals = approvals(store)
+        let log = ReplyLog()
+        approvals.receive(request("terraform destroy", log: log))
+
+        #expect(try approvals.approveAlwaysOldest(in: pane, now: t0) == .remembered)
+        #expect(log.all == [.allow])
+        #expect(store.stored.count == 1)
+    }
+
+    @Test func approveAlwaysOldestRightAfterAnotherDecisionIsIgnored() throws {
+        let approvals = approvals(InMemoryApprovedCommands())
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+        approvals.receive(request("terraform apply", log: ReplyLog()))
+        _ = approvals.approveOldest(in: pane, now: t0)
+
+        #expect(try approvals.approveAlwaysOldest(in: pane, now: t0.addingTimeInterval(0.1)) == .tooSoon)
+        #expect(approvals.allPending.count == 1)
+    }
+
+    @Test func approveAlwaysOldestWithNothingWaiting() throws {
+        #expect(try approvals(InMemoryApprovedCommands()).approveAlwaysOldest(in: pane, now: t0) == .nothingWaiting)
+    }
+
+    @Test func storeErrorsSayWhatHappened() {
+        let texts = GuardTexts.spanish
+
+        #expect(
+            ApprovedCommandsError.unsupportedVersion(path: "/s/a.json").message(texts)
+                == "No se pudo leer /s/a.json: lo escribió otra versión de Smalti")
+        #expect(
+            ApprovedCommandsError.unwritable(path: "/s/a.json", reason: "disco lleno").message(texts)
+                == "No se pudo escribir /s/a.json: disco lleno")
+    }
 }

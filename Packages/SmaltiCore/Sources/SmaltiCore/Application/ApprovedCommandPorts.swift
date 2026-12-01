@@ -3,6 +3,14 @@ public enum ApprovedCommandsError: Error, Equatable, Sendable {
     case unwritable(path: String, reason: String)
     /// Written by another version of Smalti: left as it is.
     case unsupportedVersion(path: String)
+
+    public func message(_ texts: GuardTexts) -> String {
+        switch self {
+        case .unreadable(let path, let reason): texts.unreadableFile(["path": path, "reason": reason])
+        case .unwritable(let path, let reason): texts.unwritableFile(["path": path, "reason": reason])
+        case .unsupportedVersion(let path): texts.unreadableFile(["path": path, "reason": texts.otherVersion])
+        }
+    }
 }
 
 /// Port (A1): the commands approved for good, per project, kept outside every repository.
