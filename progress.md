@@ -533,3 +533,35 @@
 #### Bloque 4 · Cierre
 - [x] T11 · Mediciones, capturas, checklist, revisión final
 - [x] T12 · 0.9.0, PRs, release y despliegue
+
+## Correcciones tras el uso (2026-12-01, antes de F10)
+
+Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-12-01).
+
+- [x] `exit N` del prompt a la derecha y transitorio (PR #67)
+- [ ] F7.5 · A1 Aprobar a distancia
+- [ ] Métricas de descargas en la web
+
+### F7.5 · A1 Aprobar a distancia
+
+#### Spec
+- [x] Aprobada (2026-12-01, `docs/specs/F7.5-guardas.md`, «Ampliación A1»): `ask` verificado en bypass con Claude Code 2.1.333 real
+
+#### Plan
+- [x] `docs/plans/F7.5-A1-aprobar-a-distancia.md`
+
+#### Bloque 1 · Dominio y adaptadores
+- [ ] T1 · La decisión «delegar» de punta a punta
+- [ ] T2 · `[guards] delegate_after_seconds`
+- [ ] T3 · `AgentApprovals` delega
+- [ ] T4 · Aprobaciones recordadas en el dominio
+- [ ] T5 · `FileApprovedCommands` y `SHA256CommandDigest`
+- [ ] Revisión intermedia 1 + mutación
+#### Bloque 2 · App
+- [ ] T6 · Composición, flags y bloqueo de pantalla
+- [ ] T7 · Tarjeta y atajo
+- [ ] T8 · ⌘K
+- [ ] T9 · Textos, documentos y XCUITest
+- [ ] Revisión intermedia 2 + regresión + mutación
+#### Cierre
+- [ ] Revisión final, checklist, captura y PR
