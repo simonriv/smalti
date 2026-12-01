@@ -148,6 +148,22 @@ final class PromptStudioTests: SmaltiUITestCase {
 
     // MARK: - C13 and C4
 
+    /// "Después de un error" shows `exit 1` on the right, as zsh does, not after the symbol (Simón, 2026-12-01).
+    func testErrorPreviewShowsExitOnTheRight() {
+        launchStudio()
+
+        let exit = control("preview.exit")
+        let previews = app.elements("smalti.studio.preview").allElementsBoundByIndex
+        let afterError = previews.last?.frame ?? .zero
+
+        XCTAssertTrue(exit.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.elements("smalti.studio.preview.exit").count, 1)
+        XCTAssertFalse(previews.contains { ($0.value as? String ?? "").contains("exit") })
+        // At the previews' right edge, on the symbol's (last) line.
+        XCTAssertGreaterThanOrEqual(exit.frame.maxX, (previews.map(\.frame.maxX).max() ?? .infinity) - 1)
+        XCTAssertGreaterThan(exit.frame.midY, afterError.midY)
+    }
+
     func testShiftCmdPOpensStudio() {
         launchStudio()
 

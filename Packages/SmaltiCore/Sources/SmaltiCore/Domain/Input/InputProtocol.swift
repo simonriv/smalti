@@ -36,7 +36,7 @@ public enum SmaltiMessage: Equatable, Sendable {
     /// waiting, with the last `context`'s `seq`).
     case prompt(seq: Int, RenderedPrompt)
     /// F5: the immediate prompt and the ghost color, at connection and whenever the configuration changes.
-    case promptStyle(RenderedPrompt, ghost: RGBAColor)
+    case promptStyle(RenderedPrompt, ghost: RGBAColor, exit: RGBAColor?)
     /// F5.6: the whole line's highlight spans; a later one for the same `seq` replaces it.
     case highlight(seq: Int, [HighlightSpan])
     /// F5.6: the colors of the highlight roles; `nil` turns highlighting off in the shell.
@@ -137,7 +137,8 @@ public enum InputProtocol {
         case .fallback(let seq): join("fallback", String(seq))
         case .prompt(let seq, let prompt):
             join("prompt", String(seq), prompt.directoryLabel, prompt.immediate, prompt.full, values(prompt))
-        case .promptStyle(let prompt, let ghost): join("promptstyle", prompt.immediate, ghost.hexString, values(prompt))
+        case .promptStyle(let prompt, let ghost, let exit):
+            join("promptstyle", prompt.immediate, ghost.hexString, values(prompt), exit?.hexString ?? "")
         case .highlight(let seq, let spans): HighlightCodec.encode(spans, seq: seq)
         case .highlightStyle(let palette?):
             join(

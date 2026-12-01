@@ -20,6 +20,11 @@ public enum ZshPromptRenderer {
             directoryLabel: ZshEscaping.literal(label))
     }
 
+    /// The color zsh paints the right-hand `exit N` with; zsh writes the number itself (it is the shell's own status).
+    public static func exitColor(_ theme: Theme) -> RGBAColor {
+        theme.color(for: SymbolSegment.exitColor)
+    }
+
     private static func immediate(_ config: PromptConfig, palette: ZshPalette) -> String {
         let parts =
             config.style == .symbolOnly ? [] : config.modules.compactMap { PromptModules.module(for: $0).immediate }
@@ -127,11 +132,10 @@ private struct ZshPalette {
         return foreground(role, String(character)) + " "
     }
 
-    /// Accent after success, error red after a failure, then `exit N` in secondary: zsh decides with `%(?..)`.
+    /// Accent after success, error red after a failure: zsh decides with `%(?..)`. The `exit N` goes on the right.
     func conditionalSymbol() -> String {
         let ok = color(.accent).hexString
         let failed = color(.failed).hexString
-        let secondary = color(.secondary).hexString
-        return "%(?.%F{\(ok)}.%F{\(failed)})%\(PromptSlot.symbol.rawValue)v%f%(?.. %F{\(secondary)}exit %?%f) "
+        return "%(?.%F{\(ok)}.%F{\(failed)})%\(PromptSlot.symbol.rawValue)v%f "
     }
 }

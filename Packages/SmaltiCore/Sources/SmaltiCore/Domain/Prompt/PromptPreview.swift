@@ -48,6 +48,13 @@ public enum PromptPreview {
         }
     }
 
+    /// The right-hand `exit N` of a situation after an error, nil otherwise.
+    public static func exit(_ context: PromptContext, theme: Theme) -> PreviewRun? {
+        SymbolSegment(symbol: .chevron, lastExit: context.lastExit).exitRun.map {
+            run(of: $0, icons: .none, theme: theme)
+        }
+    }
+
     private static func run(of styled: StyledRun, icons: PromptIcons, theme: Theme) -> PreviewRun {
         let text: String
         switch styled.content {

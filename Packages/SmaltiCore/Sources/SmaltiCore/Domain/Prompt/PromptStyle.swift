@@ -29,11 +29,17 @@ public struct SymbolSegment: Equatable, Sendable {
         self.lastExit = lastExit
     }
 
+    /// The `exit N` after a failure: shown on the right, out of the line where the command is typed, so a copied
+    /// line holds only the command (Simón, 2026-12-01).
+    public static let exitColor = SegmentColor.secondary
+
     var runs: [StyledRun] {
-        let failed = lastExit != 0
-        let exit = failed ? [StyledRun(.text(" exit \(lastExit)"), .secondary)] : []
-        return [StyledRun(.symbol(symbol), failed ? .failed : .accent)] + exit
-            + [StyledRun(.text(" "), .secondary)]
+        [StyledRun(.symbol(symbol), lastExit != 0 ? .failed : .accent), StyledRun(.text(" "), .secondary)]
+    }
+
+    /// The right-hand `exit N`, nil after a success.
+    var exitRun: StyledRun? {
+        lastExit == 0 ? nil : StyledRun(.text("exit \(lastExit)"), Self.exitColor)
     }
 }
 

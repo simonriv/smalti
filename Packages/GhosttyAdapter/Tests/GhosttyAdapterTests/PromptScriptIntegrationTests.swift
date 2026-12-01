@@ -9,7 +9,7 @@ struct PromptScriptIntegrationTests {
     static let full = "FULL:%4v %1v "
 
     static func style(ghost: String = "#5f6672", immediate: String = immediate, symbol: String = "›") -> String {
-        "promptstyle\t\(immediate)\t\(ghost)\t1=\(symbol)"
+        "promptstyle\t\(immediate)\t\(ghost)\t1=\(symbol)\t#8b919c"
     }
 
     static func prompt(seq: String, branch: String) -> String {
@@ -360,5 +360,99 @@ struct PromptScriptReviewTests {
         zsh.type("\r", settle: 0.4)
 
         #expect(zsh.dumpPrompt()?.shown.hasPrefix("IMM:") == true)
+    }
+}
+
+/// After a failed command, `exit N` goes to a transient right prompt: it never sits where the command is typed, and
+/// it leaves the line once the command runs, so a copied line holds only the command (Simón, 2026-12-01).
+@Suite("zsh prompt from Smalti · exit on the right", .serialized)
+struct PromptExitRightTests {
+    private typealias Base = PromptScriptIntegrationTests
+
+    private func styled() throws -> FakeInputServer {
+        try FakeInputServer { fields in fields.first == "hello" ? [Base.style()] : [] }
+    }
+
+    @Test func failedCommandShowsItsExitOnTheRight() throws {
+        let server = try styled()
+        let zsh = try ZshHarness(socket: server.path)
+        defer { zsh.close() }
+
+        zsh.type("cd /usr/local/bin; false\r", settle: 0.5)
+        let prompt = try #require(zsh.dumpPrompt())
+
+        #expect(prompt.shown == "IMM:local/bin › ")
+        #expect(prompt.right == "exit 1")
+    }
+
+    @Test func rightPromptLeavesTheLineOnceTheCommandRuns() throws {
+        let server = try styled()
+        let zsh = try ZshHarness(socket: server.path)
+        defer { zsh.close() }
+
+        zsh.type("false\r", settle: 0.5)
+
+        #expect(zsh.dumpPrompt()?.isRightTransient == true)
+    }
+
+    @Test func successLeavesTheRightEmpty() throws {
+        let server = try styled()
+        let zsh = try ZshHarness(socket: server.path)
+        defer { zsh.close() }
+
+        zsh.type("false\r", settle: 0.4)
+        zsh.type("true\r", settle: 0.4)
+
+        #expect(zsh.dumpPrompt()?.right == "")
+    }
+
+    @Test func fullPromptKeepsTheExitOnTheRight() throws {
+        let server = try FakeInputServer(reply: Base.answering(branch: "main"))
+        let zsh = try ZshHarness(socket: server.path)
+        defer { zsh.close() }
+
+        zsh.type("false\r", settle: 0.5)
+        let prompt = try #require(zsh.dumpPrompt())
+
+        #expect(prompt.shown == "FULL:main › ")
+        #expect(prompt.right == "exit 1")
+    }
+
+    @Test func styleWithoutExitColorShowsNoRight() throws {
+        let server = try FakeInputServer { fields in
+            fields.first == "hello" ? ["promptstyle\t\(Base.immediate)\t#5f6672\t1=›"] : []
+        }
+        let zsh = try ZshHarness(socket: server.path)
+        defer { zsh.close() }
+
+        zsh.type("false\r", settle: 0.5)
+
+        #expect(zsh.dumpPrompt()?.right == "")
+    }
+
+    @Test func shellSourceGivesTheUserRightPromptAndOptionBack() throws {
+        let server = try styled()
+        let zsh = try ZshHarness(socket: server.path, zshrc: "RPROMPT='mio'")
+        defer { zsh.close() }
+        zsh.type("false\r", settle: 0.4)
+
+        server.push(Base.style(immediate: ""))
+        zsh.type("\r", settle: 0.4)
+        let prompt = try #require(zsh.dumpPrompt())
+
+        #expect(prompt.right == "mio")
+        #expect(!prompt.isRightTransient)
+    }
+
+    @Test func userTransientRightPromptStaysOnAfterShellSource() throws {
+        let server = try styled()
+        let zsh = try ZshHarness(socket: server.path, zshrc: "setopt transient_rprompt")
+        defer { zsh.close() }
+        zsh.type("\r", settle: 0.4)
+
+        server.push(Base.style(immediate: ""))
+        zsh.type("\r", settle: 0.4)
+
+        #expect(zsh.dumpPrompt()?.isRightTransient == true)
     }
 }

@@ -65,12 +65,22 @@ struct InputProtocolF5Tests {
     @Test func promptStyleCarriesImmediateGhostAndValues() {
         let ghost = RGBAColor(red: 0x8b, green: 0x91, blue: 0x9c, alpha: 1)
 
-        let line = InputProtocol.encode(.promptStyle(rendered, ghost: ghost))
+        let exit = RGBAColor(red: 0x12, green: 0x34, blue: 0x56, alpha: 1)
+
+        let line = InputProtocol.encode(.promptStyle(rendered, ghost: ghost, exit: exit))
 
         #expect(
             line
                 == "promptstyle\t%F{#7aa2f7}${_smalti_dir}%f\\n${_smalti_sym} \t#8b919c\t_smalti_p_1=solen\u{1f}_smalti_sym=›"
-        )
+                + "\t#123456")
+    }
+
+    @Test func promptStyleWithoutExitColorLeavesItsFieldEmpty() {
+        let ghost = RGBAColor(red: 0x8b, green: 0x91, blue: 0x9c, alpha: 1)
+
+        let line = InputProtocol.encode(.promptStyle(rendered, ghost: ghost, exit: nil))
+
+        #expect(line.hasSuffix("_smalti_sym=›\t"))
     }
 
     @Test func fieldsWithTabAreEscaped() throws {
