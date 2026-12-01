@@ -19,7 +19,7 @@ public struct GuardSettings: Equatable, Sendable {
     public static let standard = GuardSettings(productionHosts: [], nonProductionHosts: [], providerAPIHosts: [])
 }
 
-public enum EnvironmentKind: Int, Comparable, Equatable, Sendable {
+public enum EnvironmentKind: Int, Codable, Comparable, Equatable, Sendable {
     case local
     case nonProduction
     case production

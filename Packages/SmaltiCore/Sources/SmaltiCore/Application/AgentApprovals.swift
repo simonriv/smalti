@@ -43,6 +43,8 @@ public enum AgentApprovalChange: Equatable, Sendable {
     case settled(PendingApproval, approved: Bool, remaining: Int)
     /// A1: handed to Claude's own permission prompt.
     case delegated(PendingApproval, remaining: Int)
+    /// A1: approved for good in `project`, so no card was shown.
+    case allowedByRule(pane: PaneID, project: String)
     /// The CLI refused to let the pane's agent read a secret.
     case blocked(pane: PaneID, path: String)
 }
@@ -56,11 +58,20 @@ public final class AgentApprovals {
 
     public var settings = GuardSettings.standard
     public var onChange: ((AgentApprovalChange) -> Void)?
+    /// A1: the commands approved for good; nil remembers nothing.
+    public var remembered: RememberedApprovals?
     private let home: String
     private let timeout: TimeInterval
     private let projectRoot: (String) -> String
     private var isScreenLocked = false
-    private var queue: [(approval: PendingApproval, reply: @Sendable (GuardDecision) -> Void)] = []
+    private var queue: [Entry] = []
+
+    private struct Entry {
+        let approval: PendingApproval
+        let reply: @Sendable (GuardDecision) -> Void
+        /// The exact text, only in memory, for «aprobar siempre»; nil when the CLI cut it.
+        let command: String?
+    }
     private var lastKeyDecision: [PaneID: Date] = [:]
 
     private let texts: GuardTexts
@@ -107,8 +118,17 @@ public final class AgentApprovals {
         switch ScreenToolUse.verdict(for: request.use, context: context, home: home) {
         case .allow: request.reply(.allow)
         case .deny(let denial): request.reply(.deny(denial.reason))
-        case .ask(let subject): enqueue(request, subject)
+        case .ask(let subject): askOrRemember(request, subject)
         }
+    }
+
+    private func askOrRemember(_ request: GuardRequest, _ subject: ApprovalSubject) {
+        let project = projectRoot(request.use.cwd ?? home)
+        guard let command = request.use.command, let remembered,
+            remembered.matches(command, subject: subject, project: project)
+        else { return enqueue(request, subject) }
+        request.reply(.allow)
+        onChange?(.allowedByRule(pane: request.pane, project: project))
     }
 
     private func blockedLocally(_ request: GuardRequest, _ denial: GuardDenial) {
@@ -127,7 +147,8 @@ public final class AgentApprovals {
             deadline: request.receivedAt.addingTimeInterval(timeout),
             delegateAt: delegateAfter.map { request.receivedAt.addingTimeInterval($0) },
             project: projectRoot(request.use.cwd ?? home))
-        queue.append((approval, request.reply))
+        queue.append(
+            Entry(approval: approval, reply: request.reply, command: request.isTruncated ? nil : request.use.command))
         onChange?(.waiting(approval))
         if isScreenLocked, approval.delegateAt != nil { delegate(approval) }
     }
@@ -184,6 +205,17 @@ public final class AgentApprovals {
     @discardableResult
     public func approve(_ id: UUID) -> Bool {
         settle(id, with: .allow, approved: true)
+    }
+
+    /// A1: approves and remembers the command in its project. A command the CLI cut is approved but never
+    /// remembered. If the store cannot be written nothing is decided and the card stays. False when nothing waits.
+    @discardableResult
+    public func approveAlways(_ id: UUID) throws(ApprovedCommandsError) -> Bool {
+        guard let entry = queue.first(where: { $0.approval.id == id }) else { return false }
+        if let command = entry.command, let remembered {
+            try remembered.remember(command, subject: entry.approval.subject, project: entry.approval.project)
+        }
+        return approve(id)
     }
 
     @discardableResult
@@ -249,7 +281,7 @@ public struct HandleApprovalChange {
         case .settled(let approval, _, let remaining) where remaining == 0,
             .delegated(let approval, let remaining) where remaining == 0:
             update(approval.pane, in: &set) { $0.approvalSettled(in: approval.pane) }
-        case .settled, .delegated, .blocked: break
+        case .settled, .delegated, .blocked, .allowedByRule: break
         }
     }
 
