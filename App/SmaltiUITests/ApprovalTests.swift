@@ -399,7 +399,11 @@ final class ApprovalTests: SmaltiUITestCase {
         let first = try guardCommand(bash(Self.dataTalks), name: "a")
         expectCard(command: "terraform destroy", environment: "PROD")
 
-        runFromPalette("aprobar siempre", title: "Aprobar siempre “\(Self.dataTalks)” en \(projectName)")
+        // Approval rows are not static texts; «aprobar siempre» matches only this entry.
+        openPalette()
+        app.typeText("aprobar siempre")
+        usleep(400_000)
+        app.typeKey(.return, modifierFlags: [])
         waitFor(first, toContain: "exit=0")
         let again = try guardCommand(bash(Self.dataTalks), name: "b")
 
