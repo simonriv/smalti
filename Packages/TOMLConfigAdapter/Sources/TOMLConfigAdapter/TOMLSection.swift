@@ -88,6 +88,15 @@ struct TOMLSection {
             reason: { _ in .expectedNumber })
     }
 
+    /// A whole number in `range` at `key`, or `nil` when it is not written.
+    func integer(_ key: String, within range: ClosedRange<Int>) throws(ConfigError) -> Int? {
+        guard let value = try number(key) else { return nil }
+        guard value.rounded() == value, value >= Double(range.lowerBound), value <= Double(range.upperBound) else {
+            throw error(at: key, .expectedIntegerBetween(range.lowerBound, range.upperBound))
+        }
+        return Int(value)
+    }
+
     /// A boolean at `key`, or `nil` when it is not written.
     func flag(_ key: String) throws(ConfigError) -> Bool? {
         try value(
