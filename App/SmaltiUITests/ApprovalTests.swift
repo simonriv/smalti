@@ -282,4 +282,81 @@ final class ApprovalTests: SmaltiUITestCase {
         app.typeKey(.escape, modifierFlags: [.command, .shift])
         waitFor(out, toContain: "exit=0")
     }
+
+    // MARK: - A1: approving at a distance
+
+    /// A1-C1: nobody decides in Smalti, so the hook asks with Claude's own prompt and the card goes away.
+    func testUnansweredRequestIsHandedToClaude() throws {
+        launchSmalti(["-SmaltiDelegateAfterSeconds", "4"])
+        let out = try guardCommand(bash(Self.dataTalks))
+        // Only that it showed: reading the whole card could race the hand-over.
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+
+        waitFor(out, toContain: "exit=0", timeout: 15)
+
+        XCTAssertTrue(contents(out).contains(#""permissionDecision":"ask""#), contents(out))
+        XCTAssertTrue(contents(out).contains("Nadie lo aprobó en el Mac"), contents(out))
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+    }
+
+    /// A1-C2: with the screen locked the request goes to Claude at once, without a card.
+    func testLockedScreenHandsOverAtOnce() throws {
+        launchSmalti(["-SmaltiScreenLocked", "YES"])
+        let out = try guardCommand(bash(Self.dataTalks))
+
+        waitFor(out, toContain: "exit=0", timeout: 10)
+
+        XCTAssertTrue(contents(out).contains(#""permissionDecision":"ask""#), contents(out))
+        XCTAssertFalse(card.exists)
+    }
+
+    /// Approves `command` with ⌥⇧⌘↩ and waits for the silent answer.
+    private func approveAlways(_ command: String, name: String) throws {
+        let out = try guardCommand(bash(command), name: name)
+        expectCard(command: command, environment: "PROD")
+        XCTAssertTrue(app.element("smalti.approvalAlways").exists)
+        app.typeKey(.return, modifierFlags: [.command, .shift, .option])
+        waitFor(out, toContain: "exit=0")
+        XCTAssertEqual(contents(out), "exit=0\n")
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+    }
+
+    /// A1-C6: the same command in the same project is approved without a card the next time.
+    func testApproveAlwaysSkipsTheCardNextTime() throws {
+        launchSmalti()
+        try approveAlways(Self.dataTalks, name: "a")
+
+        let again = try guardCommand(bash(Self.dataTalks), name: "b")
+
+        waitFor(again, toContain: "exit=0")
+        XCTAssertEqual(contents(again), "exit=0\n")
+        XCTAssertFalse(card.exists)
+    }
+
+    /// A1-C6: another command, even one character apart, asks again.
+    func testAnotherCommandStillAsks() throws {
+        launchSmalti()
+        try approveAlways(Self.dataTalks, name: "a")
+
+        let other = try guardCommand(bash(Self.dataTalks + " "), name: "b")
+
+        expectCard(command: "terraform destroy", environment: "PROD")
+        app.typeKey(.escape, modifierFlags: [.command, .shift])
+        waitFor(other, toContain: "exit=0")
+    }
+
+    /// A1-C8: forgetting from ⌘K makes the card ask again.
+    func testForgetFromPaletteAsksAgain() throws {
+        launchSmalti()
+        try approveAlways(Self.dataTalks, name: "a")
+        openPalette()
+        app.typeText("olvidar aprobaciones")
+        app.typeKey(.return, modifierFlags: [])
+
+        let again = try guardCommand(bash(Self.dataTalks), name: "b")
+
+        expectCard(command: "terraform destroy", environment: "PROD")
+        app.typeKey(.escape, modifierFlags: [.command, .shift])
+        waitFor(again, toContain: "exit=0")
+    }
 }
