@@ -303,6 +303,9 @@ public struct FocusTokens: Equatable, Sendable {
 
 /// The ⌘K command palette.
 public struct PaletteTokens: Equatable, Sendable {
+    /// A1 capture: what fits a row's height; a longer title and subtitle (a whole command) are cut, never overflow
+    /// onto the next row.
+    public let rowMaximumLines = 2
     public let width: Double
     public let cornerRadius: Double
     public internal(set) var background: RGBAColor

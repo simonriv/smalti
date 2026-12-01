@@ -539,7 +539,7 @@
 Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-12-01).
 
 - [x] `exit N` del prompt a la derecha y transitorio (PR #67)
-- [ ] F7.5 · A1 Aprobar a distancia
+- [x] F7.5 · A1 Aprobar a distancia
 - [ ] Métricas de descargas en la web
 
 ### F7.5 · A1 Aprobar a distancia
@@ -564,4 +564,4 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] T9 · Textos, documentos y XCUITest
 - [x] Revisión intermedia 2 (2 importantes, 8 menores, corregidos) + regresión (`ApprovalTests` 19/19, idioma 2/2) + mutación 97,8 % (sobreviviente muerto y verificado a mano)
 #### Cierre
-- [ ] Revisión final, checklist, captura y PR
+- [x] Revisión final (6 menores, corregidos), mutación de cierre 100 %, checklist, capturas y PR

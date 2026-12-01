@@ -268,6 +268,8 @@ final class ApprovalTests: SmaltiUITestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         app.typeKey(.escape, modifierFlags: [.command, .shift])
+        // The card changed: a key inside the reread pause is ignored.
+        usleep(600_000)
         app.typeKey(.escape, modifierFlags: [.command, .shift])
         waitFor(first, toContain: "exit=0")
         waitFor(second, toContain: "exit=0")
