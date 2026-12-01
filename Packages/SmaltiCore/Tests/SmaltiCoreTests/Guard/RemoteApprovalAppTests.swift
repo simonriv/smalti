@@ -162,4 +162,16 @@ struct RemoteApprovalAppTests {
         #expect(ids == [prod.key, qa.key])
         #expect(prod.key != qa.key)
     }
+
+    /// Mutation (review 2): a «Olvidar…» entry is an action, never the current one.
+    @Test func forgetEntriesAreNotCurrent() throws {
+        var state = try state()
+        let entry = ApprovedCommand(project: "/p", rule: "r", environment: .production, digest: "abc", display: "x")
+        state.rememberedApprovals = RememberedApprovalsState(project: "/p", entries: [entry])
+
+        let forget = commands(state).filter { $0.id.forgottenKey != nil || $0.id == .guardForgetAll }
+
+        #expect(forget.count == 2)
+        #expect(forget.allSatisfy { !$0.isCurrent })
+    }
 }

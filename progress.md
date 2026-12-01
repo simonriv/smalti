@@ -558,10 +558,10 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] T5 · `FileApprovedCommands` y `KeyedCommandDigest` (HMAC-SHA256 con clave por instalación, tras la revisión 1)
 - [x] Revisión intermedia 1 (1 importante, 9 menores, corregidos) + mutación 100 % (26/26 válidos)
 #### Bloque 2 · App
-- [ ] T6 · Composición, flags y bloqueo de pantalla
-- [ ] T7 · Tarjeta y atajo
-- [ ] T8 · ⌘K
-- [ ] T9 · Textos, documentos y XCUITest
-- [ ] Revisión intermedia 2 + regresión + mutación
+- [x] T6 · Composición, flags y bloqueo de pantalla
+- [x] T7 · Tarjeta y atajo
+- [x] T8 · ⌘K
+- [x] T9 · Textos, documentos y XCUITest
+- [x] Revisión intermedia 2 (2 importantes, 8 menores, corregidos) + regresión (`ApprovalTests` 19/19, idioma 2/2) + mutación 97,8 % (sobreviviente muerto y verificado a mano)
 #### Cierre
 - [ ] Revisión final, checklist, captura y PR
