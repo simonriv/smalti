@@ -92,4 +92,12 @@ public enum GuardReasons {
     public static func expired(minutes: Int, texts: GuardTexts) -> String {
         texts.expiredReason(["minutes": String(minutes)])
     }
+
+    /// A1: «Smalti: terraform destroy contra PROD en rizaria…», naming the project by its folder.
+    public static func delegated(_ subject: ApprovalSubject, project: String, texts: GuardTexts) -> String {
+        texts.delegatedReason([
+            "rule": subject.headline?.rule ?? texts.command, "environment": subject.environment.label(texts),
+            "project": project.split(separator: "/").last.map(String.init) ?? project,
+        ])
+    }
 }

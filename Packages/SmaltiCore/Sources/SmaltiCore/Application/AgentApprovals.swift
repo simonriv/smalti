@@ -7,14 +7,26 @@ public struct PendingApproval: Equatable, Sendable {
     public let subject: ApprovalSubject
     public let since: Date
     public let deadline: Date
+    /// A1: when it goes to Claude's own prompt; nil when delegation is off or would come after `deadline`.
+    public let delegateAt: Date?
+    /// A1: the root of the pane's project (its git root, else its directory).
+    public let project: String
 
-    public init(id: UUID, pane: PaneID, subject: ApprovalSubject, since: Date, deadline: Date) {
+    public init(
+        id: UUID, pane: PaneID, subject: ApprovalSubject, since: Date, deadline: Date, delegateAt: Date? = nil,
+        project: String = ""
+    ) {
         self.id = id
         self.pane = pane
         self.subject = subject
         self.since = since
         self.deadline = deadline
+        self.delegateAt = delegateAt
+        self.project = project
     }
+
+    /// The next moment something happens to it on its own.
+    var nextEvent: Date { delegateAt.map { min($0, deadline) } ?? deadline }
 }
 
 /// What a key press on a pane's approval did.
@@ -29,6 +41,8 @@ public enum AgentApprovalChange: Equatable, Sendable {
     case waiting(PendingApproval)
     /// Decided, expired or dropped; `remaining` is how many still wait in the same pane.
     case settled(PendingApproval, approved: Bool, remaining: Int)
+    /// A1: handed to Claude's own permission prompt.
+    case delegated(PendingApproval, remaining: Int)
     /// The CLI refused to let the pane's agent read a secret.
     case blocked(pane: PaneID, path: String)
 }
@@ -44,15 +58,22 @@ public final class AgentApprovals {
     public var onChange: ((AgentApprovalChange) -> Void)?
     private let home: String
     private let timeout: TimeInterval
+    private let projectRoot: (String) -> String
+    private var isScreenLocked = false
     private var queue: [(approval: PendingApproval, reply: @Sendable (GuardDecision) -> Void)] = []
     private var lastKeyDecision: [PaneID: Date] = [:]
 
     private let texts: GuardTexts
 
-    public init(home: String, timeout: TimeInterval = standardTimeout, texts: GuardTexts) {
+    /// `projectRoot` turns a request's working directory into its project's root (A1).
+    public init(
+        home: String, timeout: TimeInterval = standardTimeout, texts: GuardTexts,
+        projectRoot: @escaping (String) -> String = { $0 }
+    ) {
         self.home = home
         self.timeout = timeout
         self.texts = texts
+        self.projectRoot = projectRoot
     }
 
     public var allPending: [PendingApproval] { queue.map(\.approval) }
@@ -61,8 +82,21 @@ public final class AgentApprovals {
         allPending.filter { $0.pane == pane }
     }
 
-    /// The earliest deadline, for the app's timer.
-    public var nextDeadline: Date? { allPending.map(\.deadline).min() }
+    /// The earliest delegation or deadline, for the app's timer.
+    public var nextDeadline: Date? { allPending.map(\.nextEvent).min() }
+
+    private var delegateAfter: TimeInterval? {
+        let seconds = TimeInterval(settings.delegateAfterSeconds)
+        return seconds > 0 && seconds < timeout ? seconds : nil
+    }
+
+    /// A1: with the screen locked nobody sees the card, so every request goes to Claude's own prompt at once (when
+    /// delegation is on).
+    public func screenLocked(_ isLocked: Bool) {
+        isScreenLocked = isLocked
+        guard isLocked, delegateAfter != nil else { return }
+        for approval in allPending { delegate(approval) }
+    }
 
     public func receive(_ request: GuardRequest) {
         if case .deny(let denial) = request.localVerdict { return blockedLocally(request, denial) }
@@ -90,9 +124,19 @@ public final class AgentApprovals {
         guard queue.count < Self.maximumPending else { return request.reply(.deny(texts.tooManyPending)) }
         let approval = PendingApproval(
             id: request.id, pane: request.pane, subject: subject, since: request.receivedAt,
-            deadline: request.receivedAt.addingTimeInterval(timeout))
+            deadline: request.receivedAt.addingTimeInterval(timeout),
+            delegateAt: delegateAfter.map { request.receivedAt.addingTimeInterval($0) },
+            project: projectRoot(request.use.cwd ?? home))
         queue.append((approval, request.reply))
         onChange?(.waiting(approval))
+        if isScreenLocked, approval.delegateAt != nil { delegate(approval) }
+    }
+
+    private func delegate(_ approval: PendingApproval) {
+        guard let index = queue.firstIndex(where: { $0.approval.id == approval.id }) else { return }
+        let entry = queue.remove(at: index)
+        entry.reply(.delegate(GuardReasons.delegated(approval.subject, project: approval.project, texts: texts)))
+        onChange?(.delegated(approval, remaining: pending(in: approval.pane).count))
     }
 
     /// Final review: the hook was cancelled (Claude stopped waiting): its card goes away, nobody is answered.
@@ -155,6 +199,7 @@ public final class AgentApprovals {
             settle(
                 entry.approval.id, with: .deny(GuardReasons.expired(minutes: minutes, texts: texts)), approved: false)
         }
+        for entry in queue where entry.approval.delegateAt.map({ $0 <= now }) == true { delegate(entry.approval) }
         // Review 2: the caller reschedules from this, even when nothing expired (a clock set back).
         return nextDeadline
     }
@@ -201,9 +246,10 @@ public struct HandleApprovalChange {
     public func execute(_ change: AgentApprovalChange, in set: inout WorkspaceSet) {
         switch change {
         case .waiting(let approval): wait(approval, in: &set)
-        case .settled(let approval, _, let remaining) where remaining == 0:
+        case .settled(let approval, _, let remaining) where remaining == 0,
+            .delegated(let approval, let remaining) where remaining == 0:
             update(approval.pane, in: &set) { $0.approvalSettled(in: approval.pane) }
-        case .settled, .blocked: break
+        case .settled, .delegated, .blocked: break
         }
     }
 

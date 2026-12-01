@@ -1,0 +1,176 @@
+import Foundation
+import SmaltiCore
+import Testing
+
+/// Spec F7.5 A1: an approval nobody decides in Smalti goes to Claude's own permission prompt, after
+/// `delegate_after_seconds` or at once while the screen is locked; `0` keeps the 10-minute denial.
+@MainActor
+@Suite("Approval delegation")
+struct ApprovalDelegationTests {
+    private let pane = PaneID()
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+    final class ChangeLog {
+        var items: [AgentApprovalChange] = []
+    }
+
+    private func request(_ command: String, at seconds: Double = 0, log: ReplyLog) -> GuardRequest {
+        let use = ToolUse(tool: "Bash", command: command, cwd: "/Users/u/dev/rizaria/web")
+        let verdict = ScreenToolUse.verdict(
+            for: use, context: GuardContext(settings: .standard, environmentHosts: [], texts: .spanish),
+            home: "/Users/u")
+        return GuardRequest(
+            id: UUID(), pane: pane, use: use, environmentHosts: [], localVerdict: verdict,
+            receivedAt: t0.addingTimeInterval(seconds), reply: { log.record($0) })
+    }
+
+    private func approvals(
+        delegateAfter: Int = 120, texts: GuardTexts = .spanish, changes: ChangeLog = ChangeLog()
+    ) -> AgentApprovals {
+        let approvals = AgentApprovals(
+            home: "/Users/u", texts: texts, projectRoot: { _ in "/Users/u/dev/rizaria" })
+        approvals.settings.delegateAfterSeconds = delegateAfter
+        approvals.onChange = { changes.items.append($0) }
+        return approvals
+    }
+
+    private let terraformReason =
+        "Smalti: terraform destroy contra PROD en rizaria. Nadie lo aprobó en el Mac; confírmalo aquí."
+
+    @Test func unansweredRequestIsDelegatedAfterTheDelay() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: log))
+
+        approvals.expire(now: t0.addingTimeInterval(119))
+        #expect(log.all.isEmpty)
+
+        approvals.expire(now: t0.addingTimeInterval(120))
+        #expect(log.all == [.delegate(terraformReason)])
+        #expect(approvals.allPending.isEmpty)
+    }
+
+    @Test func delegationIsReportedWithWhatIsLeft() {
+        let changes = ChangeLog()
+        let approvals = approvals(changes: changes)
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+        approvals.receive(request("terraform destroy", at: 60, log: ReplyLog()))
+
+        approvals.expire(now: t0.addingTimeInterval(120))
+
+        guard case .delegated(_, let remaining)? = changes.items.last else {
+            Issue.record("no delegation reported: \(changes.items)")
+            return
+        }
+        #expect(remaining == 1)
+    }
+
+    @Test func delegationOffKeepsTheTenMinuteDenial() {
+        let log = ReplyLog()
+        let approvals = approvals(delegateAfter: 0)
+        approvals.receive(request("terraform destroy", log: log))
+
+        approvals.expire(now: t0.addingTimeInterval(599))
+        #expect(log.all.isEmpty)
+        approvals.expire(now: t0.addingTimeInterval(600))
+        #expect(log.all == [.deny(GuardReasons.expired(minutes: 10, texts: .spanish))])
+    }
+
+    @Test func lockingTheScreenDelegatesEveryPendingRequest() {
+        let first = ReplyLog()
+        let second = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: first))
+        approvals.receive(request("terraform destroy", log: second))
+
+        approvals.screenLocked(true)
+
+        #expect(first.all == [.delegate(terraformReason)])
+        #expect(second.all == [.delegate(terraformReason)])
+    }
+
+    @Test func requestArrivingWhileLockedIsDelegatedAtOnce() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.screenLocked(true)
+
+        approvals.receive(request("terraform destroy", log: log))
+
+        #expect(log.all == [.delegate(terraformReason)])
+        #expect(approvals.allPending.isEmpty)
+    }
+
+    @Test func unlockingKeepsTheCardForNewRequests() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.screenLocked(true)
+        approvals.screenLocked(false)
+
+        approvals.receive(request("terraform destroy", log: log))
+
+        #expect(log.all.isEmpty)
+        #expect(approvals.allPending.count == 1)
+    }
+
+    /// Review focus 2.
+    @Test func lockedScreenWithDelegationOffDelegatesNothing() {
+        let log = ReplyLog()
+        let approvals = approvals(delegateAfter: 0)
+        approvals.receive(request("terraform destroy", log: log))
+
+        approvals.screenLocked(true)
+        approvals.receive(request("terraform destroy", log: log))
+
+        #expect(log.all.isEmpty)
+        #expect(approvals.allPending.count == 2)
+    }
+
+    /// Review focus 1: the first decision wins and the request is answered once.
+    @Test func approvingAfterDelegationDoesNothing() throws {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: log))
+        let id = try #require(approvals.allPending.first?.id)
+        approvals.expire(now: t0.addingTimeInterval(120))
+
+        #expect(approvals.approve(id) == false)
+        #expect(log.all.count == 1)
+    }
+
+    @Test func nextDeadlineIsTheDelegation() {
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+
+        #expect(approvals.nextDeadline == t0.addingTimeInterval(120))
+        #expect(approvals.allPending.first?.delegateAt == t0.addingTimeInterval(120))
+    }
+
+    @Test func delegationPastTheExpiryIsNeverScheduled() {
+        let approvals = AgentApprovals(home: "/Users/u", timeout: 3, texts: .spanish)
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+
+        #expect(approvals.allPending.first?.delegateAt == nil)
+        #expect(approvals.nextDeadline == t0.addingTimeInterval(3))
+    }
+
+    @Test func pendingKnowsItsProject() {
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+
+        #expect(approvals.allPending.first?.project == "/Users/u/dev/rizaria")
+    }
+
+    @Test func delegatedReasonInEnglish() {
+        let log = ReplyLog()
+        let approvals = approvals(texts: .english)
+        approvals.receive(request("terraform destroy", log: log))
+
+        approvals.screenLocked(true)
+
+        #expect(
+            log.all == [
+                .delegate(
+                    "Smalti: terraform destroy against PROD in rizaria. Nobody approved it on the Mac; confirm it here.")
+            ])
+    }
+}

@@ -17,6 +17,8 @@ public struct GuardTexts: Sendable, Equatable {
     public let secretReason: TextTemplate
     public let rejectedReason: TextTemplate
     public let expiredReason: TextTemplate
+    /// A1: what Claude's own prompt shows when Smalti hands the decision over.
+    public let delegatedReason: TextTemplate
     public let unreachable: String
     public let outdatedIntegration: String
     public let cancelled: String
@@ -47,6 +49,8 @@ public struct GuardTexts: Sendable, Equatable {
         rejectedReason:
             "El usuario rechazó en Smalti este comando ({rule}, contra {environment}). No lo reintentes ni busques otra vía; pregunta qué hacer.",
         expiredReason: "Nadie aprobó el comando en Smalti en {minutes} minutos.",
+        delegatedReason:
+            "Smalti: {rule} contra {environment} en {project}. Nadie lo aprobó en el Mac; confírmalo aquí.",
         unreachable: "Smalti no respondió (app cerrada o socket caído): el comando queda bloqueado.",
         outdatedIntegration:
             "Este comando necesita la aprobación de Smalti y la integración instalada es antigua: actualízala desde ⌘K.",
@@ -75,6 +79,8 @@ public struct GuardTexts: Sendable, Equatable {
         rejectedReason:
             "The user rejected this command in Smalti ({rule}, against {environment}). Don’t retry it or look for another way; ask what to do.",
         expiredReason: "Nobody approved the command in Smalti within {minutes} minutes.",
+        delegatedReason:
+            "Smalti: {rule} against {environment} in {project}. Nobody approved it on the Mac; confirm it here.",
         unreachable: "Smalti didn’t answer (app closed or socket down): the command stays blocked.",
         outdatedIntegration:
             "This command needs Smalti’s approval and the installed integration is old: update it from ⌘K.",
