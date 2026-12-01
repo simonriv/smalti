@@ -97,7 +97,7 @@ public enum GuardReasons {
     public static func delegated(_ subject: ApprovalSubject, project: String, texts: GuardTexts) -> String {
         texts.delegatedReason([
             "rule": subject.headline?.rule ?? texts.command, "environment": subject.environment.label(texts),
-            "project": project.split(separator: "/").last.map(String.init) ?? project,
+            "project": ProjectNames.name(of: project),
         ])
     }
 }

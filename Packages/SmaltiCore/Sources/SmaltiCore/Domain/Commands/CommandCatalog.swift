@@ -40,16 +40,18 @@ public enum CommandCatalog {
         let subtitle = [subject.summary(texts.guards), subject.environment.detail(texts.guards), whole].compactMap {
             $0
         }.joined(separator: " · ")
-        let project = entry.approval.project.split(separator: "/").last.map(String.init) ?? entry.workspace
-        return [
-            (CommandID.guardApprove(id: entry.approval.id), texts.approve),
-            (CommandID.guardApproveAlways(id: entry.approval.id), texts.approveAlways),
-            (CommandID.guardReject(id: entry.approval.id), texts.reject),
-        ].map { id, template in
-            Command(
-                id: id, title: template(["quote": quote, "workspace": entry.workspace, "project": project]),
-                subtitle: subtitle, group: .approvals, shortcut: nil, isCurrent: false)
-        }
+        let project = entry.approval.project.isEmpty ? entry.workspace : ProjectNames.name(of: entry.approval.project)
+        let always =
+            entry.approval.canBeRemembered
+            ? [(CommandID.guardApproveAlways(id: entry.approval.id), texts.approveAlways)] : []
+        return
+            ([(CommandID.guardApprove(id: entry.approval.id), texts.approve)] + always + [
+                (CommandID.guardReject(id: entry.approval.id), texts.reject)
+            ]).map { id, template in
+                Command(
+                    id: id, title: template(["quote": quote, "workspace": entry.workspace, "project": project]),
+                    subtitle: subtitle, group: .approvals, shortcut: nil, isCurrent: false)
+            }
     }
 
     /// A1: «Olvidar aprobaciones de “rizaria”» and one «Olvidar “…” en rizaria» per remembered command.
@@ -64,7 +66,7 @@ public enum CommandCatalog {
                     entry.display.count > approvalQuoteLength
                     ? String(entry.display.prefix(approvalQuoteLength)) + "…" : entry.display
                 return Command(
-                    id: .guardForget(digest: entry.digest),
+                    id: .guardForget(entry),
                     title: texts.forgetApproval(["quote": quote, "name": state.name]), subtitle: nil,
                     group: .configuration, shortcut: nil, isCurrent: false)
             }
@@ -378,7 +380,7 @@ public struct RememberedApprovalsState: Equatable, Sendable {
         self.entries = entries
     }
 
-    public var name: String { project.split(separator: "/").last.map(String.init) ?? project }
+    public var name: String { ProjectNames.name(of: project) }
 }
 
 /// The focused pane's project for the secret rules: its folder name and whether Smalti's rules are in place.

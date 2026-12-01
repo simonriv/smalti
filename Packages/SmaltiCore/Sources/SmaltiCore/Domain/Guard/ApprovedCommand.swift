@@ -15,8 +15,18 @@ public struct ApprovedCommand: Codable, Equatable, Sendable {
         self.display = display
     }
 
+    /// What tells one entry from another in ⌘K: environment, rule and digest (review 2).
+    public var key: String { "\(environment.rawValue):\(digest):\(rule)" }
+
     /// Two entries for the same command, whatever text they show.
     func isSame(as other: ApprovedCommand) -> Bool {
         project == other.project && rule == other.rule && environment == other.environment && digest == other.digest
+    }
+}
+
+/// A project as Smalti names it: its root's last folder (review 2: one rule for every text).
+public enum ProjectNames {
+    public static func name(of root: String) -> String {
+        root.split(separator: "/").last.map(String.init) ?? root
     }
 }

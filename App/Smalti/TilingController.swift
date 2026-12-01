@@ -236,7 +236,7 @@ final class TilingController {
     ) {
         do {
             switch try decide() {
-            case .remembered: show(.approvalRemembered(URL(filePath: project ?? "").lastPathComponent))
+            case .remembered: show(.approvalRemembered(project.map(ProjectNames.name(of:)) ?? ""))
             case .approvedOnly: show(.commandApproved)
             case .nothingWaiting: show(.noApprovalWaiting)
             case .tooSoon: break
@@ -252,17 +252,20 @@ final class TilingController {
         do {
             return RememberedApprovalsState(project: project, entries: try remembered.entries(in: project))
         } catch {
-            // ⌘K opening is no place for an error; a request that meets the store reports it.
+            // ⌘K asks on every key, so the status bar is no place for it; the log keeps it, and a request that meets
+            // the store reports it in its pane.
+            let reason = error.message(.current)
+            logger.error("remembered approvals unavailable: \(reason, privacy: .private)")
             return RememberedApprovalsState(project: project, entries: [])
         }
     }
 
-    /// A1: «Olvidar aprobaciones de “…”» (nil digest) or one of them.
-    private func forget(digest: String?) {
+    /// A1: «Olvidar aprobaciones de “…”» (nil key) or one of them.
+    private func forget(key: String?) {
         guard let remembered = deps.agents.guards?.remembered, let state = rememberedState() else { return }
         do {
-            if let digest {
-                guard let entry = state.entries.first(where: { $0.digest == digest }) else { return }
+            if let key {
+                guard let entry = state.entries.first(where: { $0.key == key }) else { return }
                 try remembered.forget(entry)
             } else {
                 try remembered.forgetAll(in: state.project)
@@ -309,8 +312,9 @@ final class TilingController {
             show(.secretBlocked(path))
         case .allowedByRule(let pane, let project):
             guard set.workspace(containing: pane) != nil else { return }
-            show(.allowedByRule(URL(filePath: project).lastPathComponent))
-        case .rememberedUnavailable(let error):
+            show(.allowedByRule(ProjectNames.name(of: project)))
+        case .rememberedUnavailable(let pane, let error):
+            guard set.workspace(containing: pane) != nil else { return }
             show(.rememberedFailed(error.message(.current)))
         case .delegated(let approval, _):
             HandleApprovalChange(notifier: deps.agents.notifier, texts: .current).execute(change, in: &set)
@@ -508,7 +512,7 @@ final class TilingController {
         }
         if let named = command.namedLayout { return { [unowned self] in perform(named) } }
         if let approval = command.approval { return { [unowned self] in decide(approval) } }
-        if let digest = command.forgottenDigest { return { [unowned self] in forget(digest: digest) } }
+        if let key = command.forgottenKey { return { [unowned self] in forget(key: key) } }
         if let action = layoutActions[command] { return action }
         return workspaceGoAction(command)
     }
@@ -541,7 +545,7 @@ final class TilingController {
             .guardApprove: { [unowned self] in decideOldest(approve: true) },
             .guardReject: { [unowned self] in decideOldest(approve: false) },
             .guardApproveAlways: { [unowned self] in approveAlwaysOldest() },
-            .guardForgetAll: { [unowned self] in forget(digest: nil) },
+            .guardForgetAll: { [unowned self] in forget(key: nil) },
             .secretsProtect: { [unowned self] in changeSecretRules(protect: true) },
             .secretsUnprotect: { [unowned self] in changeSecretRules(protect: false) },
             .terminalCopy: { [unowned self] in performInFocusedPane(.copy) },

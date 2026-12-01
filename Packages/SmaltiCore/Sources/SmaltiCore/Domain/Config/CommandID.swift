@@ -133,13 +133,13 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
         CommandID(rawValue: guardApproveAlwaysPrefix + id.uuidString)
     }
 
-    /// ⌘K (A1): forgets one remembered command of the focused pane's project, by its digest.
-    public static func guardForget(digest: String) -> CommandID {
-        CommandID(rawValue: guardForgetPrefix + digest)
+    /// ⌘K (A1): forgets one remembered command of the focused pane's project, by its key.
+    public static func guardForget(_ entry: ApprovedCommand) -> CommandID {
+        CommandID(rawValue: guardForgetPrefix + entry.key)
     }
 
-    /// The digest a «Olvidar…» entry forgets, if it is one.
-    public var forgottenDigest: String? {
+    /// The key of the entry a «Olvidar…» command forgets, if it is one.
+    public var forgottenKey: String? {
         rawValue.hasPrefix(Self.guardForgetPrefix) ? String(rawValue.dropFirst(Self.guardForgetPrefix.count)) : nil
     }
     private static let guardRejectPrefix = "guard.reject."

@@ -177,7 +177,7 @@ struct RememberedApprovalsTests {
         approvals.receive(request("terraform destroy", log: ReplyLog()))
 
         #expect(approvals.allPending.count == 1)
-        #expect(changes.first == .rememberedUnavailable(failure))
+        #expect(changes.first == .rememberedUnavailable(pane: pane, failure))
     }
 
     /// Review 1 (M2): the key does not depend on the interface language.
@@ -274,5 +274,21 @@ struct RememberedApprovalsTests {
         #expect(
             ApprovedCommandsError.unwritable(path: "/s/a.json", reason: "disco lleno").message(texts)
                 == "No se pudo escribir /s/a.json: disco lleno")
+    }
+
+    /// Review 2 (M4): the store is read once and then kept in memory; writes keep it current.
+    @Test func storeIsReadOnce() throws {
+        let store = InMemoryApprovedCommands()
+        let remembered = RememberedApprovals(store: store, digest: FakeCommandDigest())
+        _ = try remembered.entries(in: rizaria)
+        _ = try remembered.entries(in: rizaria)
+        let subject = ApprovalSubject(
+            command: "terraform destroy",
+            findings: [GuardFinding(rule: "terraform destroy", environment: .undetermined)])
+
+        try remembered.remember("terraform destroy", subject: subject, project: rizaria)
+
+        #expect(store.reads == 1)
+        #expect(try remembered.entries(in: rizaria).count == 1)
     }
 }

@@ -78,6 +78,12 @@ final class ApprovalCardView: NSView {
         footer.addArrangedSubview(alwaysLabel)
         footer.setCustomSpacing(tokens.gap * 2, after: alwaysLabel)
         alwaysLabel.setAccessibilityIdentifier("smalti.approvalAlways")
+        // Review 2 of A1: in a narrow pane «aprobar siempre…» gives way, never «rechazar» nor the countdown.
+        alwaysLabel.lineBreakMode = .byTruncatingTail
+        alwaysLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for view in [approveKey, approveLabel, alwaysKey, rejectKey, rejectLabel, expires] {
+            view.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
         footer.addArrangedSubview(rejectKey)
         footer.addArrangedSubview(rejectLabel)
         footer.setCustomSpacing(tokens.gap * 2, after: rejectLabel)
@@ -112,7 +118,10 @@ final class ApprovalCardView: NSView {
         approveKey.text = content.approveKeys
         rejectKey.text = content.rejectKeys
         alwaysKey.text = content.alwaysKeys
-        alwaysLabel.stringValue = content.alwaysText
+        alwaysLabel.stringValue = content.alwaysText ?? ""
+        // A command the CLI cut cannot be remembered: no third action.
+        alwaysKey.isHidden = content.alwaysText == nil
+        alwaysLabel.isHidden = content.alwaysText == nil
         expires.stringValue = content.expiresText
         footer.setAccessibilityLabel(content.footer)
         setAccessibilityValue(content.counter)

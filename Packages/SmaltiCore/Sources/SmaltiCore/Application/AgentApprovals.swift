@@ -11,11 +11,14 @@ public struct PendingApproval: Equatable, Sendable {
     public let delegateAt: Date?
     /// A1: the root of the pane's project (its git root, else its directory).
     public let project: String
+    /// A1 (review 2): false for a command the CLI cut, which «aprobar siempre» cannot remember.
+    public let canBeRemembered: Bool
 
     public init(
         id: UUID, pane: PaneID, subject: ApprovalSubject, since: Date, deadline: Date, delegateAt: Date? = nil,
-        project: String = ""
+        project: String = "", canBeRemembered: Bool = true
     ) {
+        self.canBeRemembered = canBeRemembered
         self.id = id
         self.pane = pane
         self.subject = subject
@@ -45,8 +48,8 @@ public enum AgentApprovalChange: Equatable, Sendable {
     case delegated(PendingApproval, remaining: Int)
     /// A1: approved for good in `project`, so no card was shown.
     case allowedByRule(pane: PaneID, project: String)
-    /// A1 (review 1): the remembered approvals could not be read or written; the card asks instead.
-    case rememberedUnavailable(ApprovedCommandsError)
+    /// A1 (review 1): the remembered approvals could not be read or written; the pane's card asks instead.
+    case rememberedUnavailable(pane: PaneID, ApprovedCommandsError)
     /// The CLI refused to let the pane's agent read a secret.
     case blocked(pane: PaneID, path: String)
 }
@@ -141,7 +144,7 @@ public final class AgentApprovals {
                 return enqueue(request, subject)
             }
         } catch {
-            onChange?(.rememberedUnavailable(error))
+            onChange?(.rememberedUnavailable(pane: request.pane, error))
             return enqueue(request, subject)
         }
         request.reply(.allow)
@@ -163,7 +166,7 @@ public final class AgentApprovals {
             id: request.id, pane: request.pane, subject: subject, since: request.receivedAt,
             deadline: request.receivedAt.addingTimeInterval(timeout),
             delegateAt: request.acceptsQuestion ? delegateAfter.map { request.receivedAt.addingTimeInterval($0) } : nil,
-            project: projectRoot(request.use.cwd ?? home))
+            project: projectRoot(request.use.cwd ?? home), canBeRemembered: !request.isTruncated)
         let isHandedOverAtOnce = isScreenLocked && isDelegating && request.acceptsQuestion
         queue.append(
             Entry(
@@ -264,14 +267,22 @@ public final class AgentApprovals {
     @discardableResult
     public func expire(now: Date) -> Date? {
         let minutes = max(1, Int((timeout / 60).rounded(.up)))
+        let before = pendingCounts()
         for entry in queue where entry.approval.deadline <= now {
             settle(
                 entry.approval.id, with: .deny(GuardReasons.expired(minutes: minutes, texts: texts)), approved: false)
         }
-        guard isDelegating else { return nextDeadline }
-        for entry in queue where entry.approval.delegateAt.map({ $0 <= now }) == true { delegate(entry.approval) }
+        if isDelegating {
+            for entry in queue where entry.approval.delegateAt.map({ $0 <= now }) == true { delegate(entry.approval) }
+        }
+        // Review 2 of A1 (I2): a card that changed on its own ignores a key pressed right after, as after a key.
+        for (pane, count) in pendingCounts() where count < before[pane, default: 0] { lastKeyDecision[pane] = now }
         // Review 2: the caller reschedules from this, even when nothing expired (a clock set back).
         return nextDeadline
+    }
+
+    private func pendingCounts() -> [PaneID: Int] {
+        Dictionary(grouping: allPending, by: \.pane).mapValues(\.count)
     }
 
     public func paneClosed(_ pane: PaneID) {

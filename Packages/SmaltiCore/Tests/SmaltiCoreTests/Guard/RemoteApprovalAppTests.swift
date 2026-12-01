@@ -101,8 +101,8 @@ struct RemoteApprovalAppTests {
 
         #expect(listed.first { $0.id == .guardForgetAll }?.title == "Olvidar aprobaciones de “rizaria”")
         #expect(
-            listed.first { $0.id == .guardForget(digest: "abc") }?.title == "Olvidar “terraform destroy” en rizaria")
-        #expect(CommandID.guardForget(digest: "abc").forgottenDigest == "abc")
+            listed.first { $0.id == .guardForget(entry) }?.title == "Olvidar “terraform destroy” en rizaria")
+        #expect(CommandID.guardForget(entry).forgottenKey == entry.key)
     }
 
     // MARK: - Launch flags (UI tests)
@@ -123,5 +123,43 @@ struct RemoteApprovalAppTests {
         #expect(!settings([:]).isScreenLockedAtLaunch)
         #expect(LaunchSettings.guardArgumentKeys.contains(LaunchSettings.delegateAfterKey))
         #expect(LaunchSettings.guardArgumentKeys.contains(LaunchSettings.screenLockedKey))
+    }
+
+    // MARK: - Review 2 of A1
+
+    @Test func cardHidesAlwaysForACutCommand() {
+        let cut = PendingApproval(
+            id: UUID(), pane: PaneID(), subject: approval().subject, since: t0, deadline: t0.addingTimeInterval(600),
+            project: "/p", canBeRemembered: false)
+
+        let content = card(cut)
+
+        #expect(content.alwaysText == nil)
+        #expect(content.footer == "⇧⌘↩ aprobar   ⇧⌘⎋ rechazar   vence en 10 min")
+    }
+
+    @Test func paletteHidesAlwaysForACutCommand() throws {
+        var state = try state()
+        let cut = PendingApproval(
+            id: UUID(), pane: PaneID(), subject: approval().subject, since: t0, deadline: t0, project: "/p",
+            canBeRemembered: false)
+        state.pendingApprovals = [ApprovalEntry(approval: cut, workspace: "web")]
+
+        #expect(!commands(state).contains { $0.id == .guardApproveAlways(id: cut.id) })
+    }
+
+    /// M3: the same command remembered against two environments gives two entries that forget one each.
+    @Test func forgetIDsTellEnvironmentsApart() throws {
+        var state = try state()
+        let prod = ApprovedCommand(
+            project: "/p", rule: "r", environment: .production, digest: "abc", display: "terraform destroy")
+        let qa = ApprovedCommand(
+            project: "/p", rule: "r", environment: .nonProduction, digest: "abc", display: "terraform destroy")
+        state.rememberedApprovals = RememberedApprovalsState(project: "/p", entries: [prod, qa])
+
+        let ids = commands(state).compactMap(\.id.forgottenKey)
+
+        #expect(ids == [prod.key, qa.key])
+        #expect(prod.key != qa.key)
     }
 }

@@ -6,12 +6,14 @@ public final class InMemoryApprovedCommands: ApprovedCommands {
     public private(set) var stored: [ApprovedCommand]
     public var failure: ApprovedCommandsError?
     public private(set) var writes = 0
+    public private(set) var reads = 0
 
     public init(_ stored: [ApprovedCommand] = []) {
         self.stored = stored
     }
 
     public func all() throws(ApprovedCommandsError) -> [ApprovedCommand] {
+        reads += 1
         if let failure { throw failure }
         return stored
     }

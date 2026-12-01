@@ -17,6 +17,8 @@ public struct GuardTexts: Sendable, Equatable {
     /// A1: the card's third action and the hand-over countdown.
     public let always: String
     public let alwaysAgainstProduction: String
+    /// «⌥⇧⌘↩ aprobar siempre…» inside the footer, only when the command can be remembered.
+    public let alwaysPart: TextTemplate
     public let handsOver: TextTemplate
     public let secretReason: TextTemplate
     public let rejectedReason: TextTemplate
@@ -49,9 +51,9 @@ public struct GuardTexts: Sendable, Equatable {
         databaseURL: "URL de base de datos", providerAPI: "API de {provider} ({method})",
         oversized: "comando demasiado largo para revisarlo", nested: "comando anidado demasiado para revisarlo",
         counter: "1 de {count}", expires: "vence en {minutes} min",
-        footer: "{approve} aprobar   {alwaysKeys} {always}   {reject} rechazar   {expires}",
+        footer: "{approve} aprobar   {always}{reject} rechazar   {expires}",
         always: "aprobar siempre en este proyecto",
-        alwaysAgainstProduction: "aprobar siempre en este proyecto (contra PROD)",
+        alwaysAgainstProduction: "aprobar siempre en este proyecto (contra PROD)", alwaysPart: "{keys} {text}   ",
         handsOver: "pasa a Claude en {minutes} min",
         secretReason:
             "Smalti bloquea la lectura de archivos de secretos ({path}). No intentes leerlo por otra vía: pide al usuario el dato que necesites.",
@@ -82,8 +84,9 @@ public struct GuardTexts: Sendable, Equatable {
         databaseURL: "database URL", providerAPI: "{provider} API ({method})",
         oversized: "command too long to review", nested: "command nested too deeply to review",
         counter: "1 of {count}", expires: "expires in {minutes} min",
-        footer: "{approve} approve   {alwaysKeys} {always}   {reject} reject   {expires}",
+        footer: "{approve} approve   {always}{reject} reject   {expires}",
         always: "always in this project", alwaysAgainstProduction: "always in this project (against PROD)",
+        alwaysPart: "{keys} {text}   ",
         handsOver: "goes to Claude in {minutes} min",
         secretReason:
             "Smalti blocks reading secret files ({path}). Don’t try to read it another way: ask the user for the value you need.",

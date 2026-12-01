@@ -10,11 +10,13 @@ public enum ApproveAlwaysOutcome: Equatable, Sendable {
 }
 
 /// «Aprobar siempre en este proyecto» (spec F7.5 A1): a command matches when its project, rule, environment and
-/// exact text are the ones approved. Every failure of the store is thrown: the caller asks with the card.
+/// exact text are the ones approved. Every failure of the store is thrown: the caller asks with the card. The store
+/// is read once and kept in memory (review 2: ⌘K asks on every key); Smalti is its only writer.
 @MainActor
 public final class RememberedApprovals {
     private let store: any ApprovedCommands
     private let digest: any CommandDigest
+    private var cached: [ApprovedCommand]?
 
     public init(store: any ApprovedCommands, digest: any CommandDigest) {
         self.store = store
@@ -25,28 +27,40 @@ public final class RememberedApprovals {
         throws(ApprovedCommandsError) -> Bool
     {
         let key = try entry(command, subject: subject, project: project)
-        return try store.all().contains { $0.isSame(as: key) }
+        return try all().contains { $0.isSame(as: key) }
     }
 
     public func remember(_ command: String, subject: ApprovalSubject, project: String)
         throws(ApprovedCommandsError)
     {
         let key = try entry(command, subject: subject, project: project)
-        let current = try store.all()
+        let current = try all()
         guard !current.contains(where: { $0.isSame(as: key) }) else { return }
-        try store.replace(with: current + [key])
+        try write(current + [key])
     }
 
     public func entries(in project: String) throws(ApprovedCommandsError) -> [ApprovedCommand] {
-        try store.all().filter { $0.project == project }
+        try all().filter { $0.project == project }
     }
 
     public func forget(_ entry: ApprovedCommand) throws(ApprovedCommandsError) {
-        try store.replace(with: try store.all().filter { !$0.isSame(as: entry) })
+        try write(try all().filter { !$0.isSame(as: entry) })
     }
 
     public func forgetAll(in project: String) throws(ApprovedCommandsError) {
-        try store.replace(with: try store.all().filter { $0.project != project })
+        try write(try all().filter { $0.project != project })
+    }
+
+    private func all() throws(ApprovedCommandsError) -> [ApprovedCommand] {
+        if let cached { return cached }
+        let loaded = try store.all()
+        cached = loaded
+        return loaded
+    }
+
+    private func write(_ commands: [ApprovedCommand]) throws(ApprovedCommandsError) {
+        try store.replace(with: commands)
+        cached = commands
     }
 
     private func entry(_ command: String, subject: ApprovalSubject, project: String)

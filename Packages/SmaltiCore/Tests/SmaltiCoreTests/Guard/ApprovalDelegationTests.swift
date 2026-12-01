@@ -302,4 +302,35 @@ struct ApprovalDelegationTests {
                 )
             ])
     }
+
+    // MARK: - Review 2 of A1
+
+    /// I2: a hand-over changes the card, so a key pressed right after it is not taken for the next command.
+    @Test func keyRightAfterAHandOverIsIgnored() throws {
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+        approvals.receive(request("terraform apply", at: 60, log: ReplyLog()))
+
+        approvals.expire(now: t0.addingTimeInterval(120))
+
+        #expect(approvals.approveOldest(in: pane, now: t0.addingTimeInterval(120.1)) == .tooSoon)
+        #expect(try approvals.approveAlwaysOldest(in: pane, now: t0.addingTimeInterval(120.1)) == .tooSoon)
+        #expect(approvals.approveOldest(in: pane, now: t0.addingTimeInterval(121)) == .decided)
+    }
+
+    /// M2: a command the CLI cut cannot be remembered, so the card does not offer it.
+    @Test func truncatedCannotBeRemembered() {
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", truncated: true, log: ReplyLog()))
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+
+        #expect(approvals.allPending.map(\.canBeRemembered) == [false, true])
+    }
+
+    /// M7: one name for a project, whatever its trailing slash.
+    @Test func projectNameIsTheLastFolder() {
+        #expect(ProjectNames.name(of: "/Users/u/dev/rizaria") == "rizaria")
+        #expect(ProjectNames.name(of: "/Users/u/dev/rizaria/") == "rizaria")
+        #expect(ProjectNames.name(of: "/") == "/")
+    }
 }

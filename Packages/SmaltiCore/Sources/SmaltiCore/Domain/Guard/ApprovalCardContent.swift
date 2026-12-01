@@ -39,15 +39,15 @@ public struct ApprovalCardContent: Equatable, Sendable {
         return template(["minutes": String(minutes)])
     }
 
-    /// A1: «aprobar siempre en este proyecto», saying so when it is against production.
-    public var alwaysText: String {
-        approval.subject.environment.kind == .production ? texts.alwaysAgainstProduction : texts.always
+    /// A1: «aprobar siempre en este proyecto», saying so when it is against production; nil for a command the CLI
+    /// cut, which cannot be remembered.
+    public var alwaysText: String? {
+        guard approval.canBeRemembered else { return nil }
+        return approval.subject.environment.kind == .production ? texts.alwaysAgainstProduction : texts.always
     }
 
     public var footer: String {
-        texts.footer([
-            "approve": approveKeys, "alwaysKeys": alwaysKeys, "always": alwaysText, "reject": rejectKeys,
-            "expires": expiresText,
-        ])
+        let always = alwaysText.map { texts.alwaysPart(["keys": alwaysKeys, "text": $0]) } ?? ""
+        return texts.footer(["approve": approveKeys, "always": always, "reject": rejectKeys, "expires": expiresText])
     }
 }

@@ -1,22 +1,30 @@
-import Foundation
+import AppKit
 
-/// A1: tells when the screen locks and unlocks, through the distributed notifications macOS posts for it
-/// (`com.apple.screenIsLocked` / `com.apple.screenIsUnlocked`). Called on the main actor.
+/// A1: tells when nobody can see Smalti's card, a primary adapter that calls `AgentApprovals.screenLocked(_:)`: the
+/// screen locks (`com.apple.screenIsLocked` / `…Unlocked`, distributed) or, review 2, the session goes to another
+/// user (fast user switching posts no lock). Called on the main actor.
 @MainActor
 final class ScreenLockObserver {
-    private let center = DistributedNotificationCenter.default()
-    private var tokens: [NSObjectProtocol] = []
+    private let distributed = DistributedNotificationCenter.default()
+    private let workspace = NSWorkspace.shared.notificationCenter
+    private var tokens: [(center: NotificationCenter, token: NSObjectProtocol)] = []
 
     init(onChange: @escaping @MainActor (Bool) -> Void) {
-        for (name, isLocked) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
-            let token = center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { _ in
+        let events: [(NotificationCenter, Notification.Name, Bool)] = [
+            (distributed, Notification.Name("com.apple.screenIsLocked"), true),
+            (distributed, Notification.Name("com.apple.screenIsUnlocked"), false),
+            (workspace, NSWorkspace.sessionDidResignActiveNotification, true),
+            (workspace, NSWorkspace.sessionDidBecomeActiveNotification, false),
+        ]
+        for (center, name, isLocked) in events {
+            let token = center.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { onChange(isLocked) }
             }
-            tokens.append(token)
+            tokens.append((center, token))
         }
     }
 
     isolated deinit {
-        tokens.forEach(center.removeObserver)
+        tokens.forEach { $0.center.removeObserver($0.token) }
     }
 }
