@@ -1,5 +1,14 @@
+/// What «aprobar siempre» did (A1).
+public enum ApproveAlwaysOutcome: Equatable, Sendable {
+    /// Approved and remembered in its project.
+    case remembered
+    /// Approved, but not remembered: the CLI cut the command, or nothing remembers.
+    case approvedOnly
+    case nothingWaiting
+}
+
 /// «Aprobar siempre en este proyecto» (spec F7.5 A1): a command matches when its project, rule, environment and
-/// exact text are the ones approved. A store that cannot be read remembers nothing, so the card asks again.
+/// exact text are the ones approved. Every failure of the store is thrown: the caller asks with the card.
 @MainActor
 public final class RememberedApprovals {
     private let store: any ApprovedCommands
@@ -10,22 +19,24 @@ public final class RememberedApprovals {
         self.digest = digest
     }
 
-    public func matches(_ command: String, subject: ApprovalSubject, project: String) -> Bool {
-        let key = entry(command, subject: subject, project: project)
-        return stored().contains { $0.isSame(as: key) }
+    public func isRemembered(_ command: String, subject: ApprovalSubject, project: String)
+        throws(ApprovedCommandsError) -> Bool
+    {
+        let key = try entry(command, subject: subject, project: project)
+        return try store.all().contains { $0.isSame(as: key) }
     }
 
     public func remember(_ command: String, subject: ApprovalSubject, project: String)
         throws(ApprovedCommandsError)
     {
-        let key = entry(command, subject: subject, project: project)
+        let key = try entry(command, subject: subject, project: project)
         let current = try store.all()
         guard !current.contains(where: { $0.isSame(as: key) }) else { return }
         try store.replace(with: current + [key])
     }
 
-    public func entries(in project: String) -> [ApprovedCommand] {
-        stored().filter { $0.project == project }
+    public func entries(in project: String) throws(ApprovedCommandsError) -> [ApprovedCommand] {
+        try store.all().filter { $0.project == project }
     }
 
     public func forget(_ entry: ApprovedCommand) throws(ApprovedCommandsError) {
@@ -36,13 +47,11 @@ public final class RememberedApprovals {
         try store.replace(with: try store.all().filter { $0.project != project })
     }
 
-    private func stored() -> [ApprovedCommand] {
-        (try? store.all()) ?? []
-    }
-
-    private func entry(_ command: String, subject: ApprovalSubject, project: String) -> ApprovedCommand {
+    private func entry(_ command: String, subject: ApprovalSubject, project: String)
+        throws(ApprovedCommandsError) -> ApprovedCommand
+    {
         ApprovedCommand(
-            project: project, rule: subject.headline?.rule ?? "", environment: subject.environment.kind,
-            digest: digest.digest(command), display: subject.command)
+            project: project, rule: subject.headline?.ruleKey ?? "", environment: subject.environment.kind,
+            digest: try digest.digest(command), display: subject.command)
     }
 }

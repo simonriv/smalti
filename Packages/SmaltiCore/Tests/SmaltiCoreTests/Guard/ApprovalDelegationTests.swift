@@ -14,14 +14,24 @@ struct ApprovalDelegationTests {
         var items: [AgentApprovalChange] = []
     }
 
-    private func request(_ command: String, at seconds: Double = 0, log: ReplyLog) -> GuardRequest {
-        let use = ToolUse(tool: "Bash", command: command, cwd: "/Users/u/dev/rizaria/web")
+    private func request(
+        _ command: String, at seconds: Double = 0, canAsk: Bool = true, truncated: Bool = false, log: ReplyLog
+    ) -> GuardRequest {
+        request(
+            ToolUse(tool: "Bash", command: command, cwd: "/Users/u/dev/rizaria/web"), at: seconds, canAsk: canAsk,
+            truncated: truncated, log: log)
+    }
+
+    private func request(
+        _ use: ToolUse, at seconds: Double = 0, canAsk: Bool = true, truncated: Bool = false, log: ReplyLog
+    ) -> GuardRequest {
         let verdict = ScreenToolUse.verdict(
             for: use, context: GuardContext(settings: .standard, environmentHosts: [], texts: .spanish),
             home: "/Users/u")
         return GuardRequest(
             id: UUID(), pane: pane, use: use, environmentHosts: [], localVerdict: verdict,
-            receivedAt: t0.addingTimeInterval(seconds), reply: { log.record($0) })
+            receivedAt: t0.addingTimeInterval(seconds), isTruncated: truncated, acceptsQuestion: canAsk,
+            reply: { log.record($0) })
     }
 
     private func approvals(
@@ -158,6 +168,112 @@ struct ApprovalDelegationTests {
         approvals.receive(request("terraform destroy", log: ReplyLog()))
 
         #expect(approvals.allPending.first?.project == "/Users/u/dev/rizaria")
+    }
+
+    // MARK: - Review 1 of A1
+
+    /// I1: a CLI from before A1 cannot read `ask`; its requests keep the 10-minute denial.
+    @Test func aCLIThatCannotAskIsNeverDelegated() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", canAsk: false, log: log))
+
+        approvals.screenLocked(true)
+        approvals.expire(now: t0.addingTimeInterval(599))
+        #expect(log.all.isEmpty)
+        #expect(approvals.allPending.first?.delegateAt == nil)
+
+        approvals.expire(now: t0.addingTimeInterval(600))
+        #expect(log.all == [.deny(GuardReasons.expired(minutes: 10, texts: .spanish))])
+    }
+
+    /// M4: a delay equal to the expiry never fires, but locking the screen still hands the request over.
+    @Test func delayAtTheExpiryStillDelegatesOnLock() {
+        let log = ReplyLog()
+        let approvals = approvals(delegateAfter: 600)
+        approvals.receive(request("terraform destroy", log: log))
+        #expect(approvals.allPending.first?.delegateAt == nil)
+
+        approvals.screenLocked(true)
+
+        #expect(log.all == [.delegate(terraformReason)])
+    }
+
+    @Test func delayJustUnderTheExpiryIsScheduled() {
+        let approvals = approvals(delegateAfter: 599)
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+
+        #expect(approvals.allPending.first?.delegateAt == t0.addingTimeInterval(599))
+    }
+
+    /// M5: turning delegation off while requests wait stops their hand-over.
+    @Test func turningDelegationOffStopsPendingHandOver() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: log))
+
+        approvals.settings.delegateAfterSeconds = 0
+        approvals.expire(now: t0.addingTimeInterval(120))
+        approvals.screenLocked(true)
+
+        #expect(log.all.isEmpty)
+        #expect(approvals.nextDeadline == t0.addingTimeInterval(600))
+    }
+
+    /// M5: a request queued while delegation was off is handed over on lock once it is on again.
+    @Test func lockDelegatesWithTheCurrentSetting() {
+        let log = ReplyLog()
+        let approvals = approvals(delegateAfter: 0)
+        approvals.receive(request("terraform destroy", log: log))
+
+        approvals.settings.delegateAfterSeconds = 120
+        approvals.screenLocked(true)
+
+        #expect(log.all == [.delegate(terraformReason)])
+    }
+
+    /// M6: past both moments (the Mac slept), the expiry wins: nobody saw it in time.
+    @Test func bothElapsedDenies() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", log: log))
+
+        approvals.expire(now: t0.addingTimeInterval(700))
+
+        #expect(log.all == [.deny(GuardReasons.expired(minutes: 10, texts: .spanish))])
+    }
+
+    /// M7 (A1-C5): a secret read is denied at once, never queued or handed over.
+    @Test func secretIsNeverDelegated() {
+        let log = ReplyLog()
+        let changes = ChangeLog()
+        let approvals = approvals(changes: changes)
+        approvals.screenLocked(true)
+
+        approvals.receive(request(ToolUse(tool: "Read", filePath: "/Users/u/.ssh/id_rsa", cwd: "/p"), log: log))
+
+        #expect(log.all.count == 1)
+        guard case .deny? = log.all.first else {
+            Issue.record("a secret read was not denied: \(log.all)")
+            return
+        }
+        #expect(!changes.items.contains { if case .delegated = $0 { true } else { false } })
+    }
+
+    /// M7: a command the CLI cut is handed over with the oversized rule.
+    @Test func truncatedCommandIsDelegatedWithItsRule() {
+        let log = ReplyLog()
+        let approvals = approvals()
+        approvals.receive(request("terraform destroy", truncated: true, log: log))
+
+        approvals.screenLocked(true)
+
+        #expect(
+            log.all == [
+                .delegate(
+                    "Smalti: comando demasiado largo para revisarlo contra PROD en rizaria. Nadie lo aprobó en el Mac; confírmalo aquí."
+                )
+            ])
     }
 
     @Test func delegatedReasonInEnglish() {

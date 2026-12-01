@@ -14,7 +14,7 @@ struct FileApprovedCommandsTests {
 
     private let entry = ApprovedCommand(
         project: "/Users/u/dev/rizaria", rule: "scripts de paquete (db:push)", environment: .production,
-        digest: SHA256CommandDigest().digest("pnpm db:push postgres://u:secreto@db.x.io/app"),
+        digest: "9f2c1a904d3e4b7a9c112f6e5d4c3b2a9f2c1a904d3e4b7a9c112f6e5d4c3b2a",
         display: "pnpm db:push postgres://u:•••@db.x.io/app")
 
     @Test func missingFileHasNothing() throws {
@@ -71,10 +71,39 @@ struct FileApprovedCommandsTests {
         #expect(throws: ApprovedCommandsError.unsupportedVersion(path: path)) { try store.replace(with: []) }
         #expect(try String(contentsOf: file, encoding: .utf8) == newer)
     }
+}
 
-    @Test func digestIsSHA256InHex() {
+/// Review 1 of A1 (M3): a keyed digest, so a weak password cannot be guessed from the file alone.
+@Suite("Keyed command digest", .serialized)
+struct KeyedCommandDigestTests {
+    private let directory = FileManager.default.temporaryDirectory.appending(path: "smalti-digest-\(UUID())")
+
+    @Test func digestIsNotThePlainHash() throws {
+        let digest = try KeyedCommandDigest(directory: directory).digest("abc")
+
+        // SHA-256 of "abc" without a key.
+        #expect(digest != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+        #expect(digest.count == 64)
+    }
+
+    @Test func sameInstallGivesTheSameDigest() throws {
+        let first = try KeyedCommandDigest(directory: directory).digest("pnpm db:push")
+
+        #expect(try KeyedCommandDigest(directory: directory).digest("pnpm db:push") == first)
+    }
+
+    @Test func anotherInstallGivesAnotherDigest() throws {
+        let other = FileManager.default.temporaryDirectory.appending(path: "smalti-digest-\(UUID())")
+
         #expect(
-            SHA256CommandDigest().digest("abc")
-                == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            try KeyedCommandDigest(directory: directory).digest("pnpm db:push")
+                != KeyedCommandDigest(directory: other).digest("pnpm db:push"))
+    }
+
+    @Test func keyIsOwnerOnly() throws {
+        _ = try KeyedCommandDigest(directory: directory).digest("x")
+
+        let key = directory.appending(path: "approved-commands.key").path(percentEncoded: false)
+        #expect((try FileManager.default.attributesOfItem(atPath: key)[.posixPermissions] as? Int) == 0o600)
     }
 }

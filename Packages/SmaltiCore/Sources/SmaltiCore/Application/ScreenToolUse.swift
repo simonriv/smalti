@@ -8,7 +8,7 @@ public enum ScreenToolUse {
     public static func truncatedSubject(_ command: String?, texts: GuardTexts) -> ApprovalSubject {
         ApprovalSubject(
             command: CommandRedaction.redacted(String((command ?? "").prefix(2_000))),
-            findings: [GuardFinding(rule: texts.oversized, environment: .undetermined)])
+            findings: [GuardFinding(rule: texts.oversized, environment: .undetermined, ruleID: "oversized")])
     }
 
     private static let fileTools: Set<String> = ["Read", "Edit", "MultiEdit", "Write", "NotebookEdit"]
@@ -44,7 +44,7 @@ public enum ScreenToolUse {
         -> GuardVerdict
     {
         guard command.utf8.count <= maximumInputBytes else {
-            let finding = GuardFinding(rule: context.texts.oversized, environment: .undetermined)
+            let finding = GuardFinding(rule: context.texts.oversized, environment: .undetermined, ruleID: "oversized")
             return .ask(
                 ApprovalSubject(command: CommandRedaction.redacted(String(command.prefix(2_000))), findings: [finding]))
         }
@@ -57,7 +57,9 @@ public enum ScreenToolUse {
             DestructiveCommandRules.all.compactMap { $0.finding(for: simple, context: context) }
         }
         // Review 1: what is nested deeper than the guard reads cannot be judged, so it asks.
-        if analysis.isTooDeep { findings.append(GuardFinding(rule: context.texts.nested, environment: .undetermined)) }
+        if analysis.isTooDeep {
+            findings.append(GuardFinding(rule: context.texts.nested, environment: .undetermined, ruleID: "nested"))
+        }
         guard !findings.isEmpty else { return .allow }
         return .ask(ApprovalSubject(command: CommandRedaction.redacted(command), findings: findings))
     }

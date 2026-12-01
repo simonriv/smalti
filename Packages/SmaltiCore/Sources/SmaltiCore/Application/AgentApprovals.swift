@@ -45,6 +45,8 @@ public enum AgentApprovalChange: Equatable, Sendable {
     case delegated(PendingApproval, remaining: Int)
     /// A1: approved for good in `project`, so no card was shown.
     case allowedByRule(pane: PaneID, project: String)
+    /// A1 (review 1): the remembered approvals could not be read or written; the card asks instead.
+    case rememberedUnavailable(ApprovedCommandsError)
     /// The CLI refused to let the pane's agent read a secret.
     case blocked(pane: PaneID, path: String)
 }
@@ -71,6 +73,7 @@ public final class AgentApprovals {
         let reply: @Sendable (GuardDecision) -> Void
         /// The exact text, only in memory, for «aprobar siempre»; nil when the CLI cut it.
         let command: String?
+        let acceptsQuestion: Bool
     }
     private var lastKeyDecision: [PaneID: Date] = [:]
 
@@ -93,20 +96,26 @@ public final class AgentApprovals {
         allPending.filter { $0.pane == pane }
     }
 
-    /// The earliest delegation or deadline, for the app's timer.
-    public var nextDeadline: Date? { allPending.map(\.nextEvent).min() }
+    /// The earliest delegation or deadline, for the app's timer; with delegation off, only deadlines.
+    public var nextDeadline: Date? {
+        allPending.map { isDelegating ? $0.nextEvent : $0.deadline }.min()
+    }
 
+    /// A1: one rule for every path, read from the current settings: anything above 0 hands requests over.
+    private var isDelegating: Bool { settings.delegateAfterSeconds > 0 }
+
+    /// When the timer hands a request over; nil when it would not come before the expiry (the lock still does).
     private var delegateAfter: TimeInterval? {
         let seconds = TimeInterval(settings.delegateAfterSeconds)
-        return seconds > 0 && seconds < timeout ? seconds : nil
+        return isDelegating && seconds < timeout ? seconds : nil
     }
 
     /// A1: with the screen locked nobody sees the card, so every request goes to Claude's own prompt at once (when
-    /// delegation is on).
+    /// delegation is on and its CLI can ask).
     public func screenLocked(_ isLocked: Bool) {
         isScreenLocked = isLocked
-        guard isLocked, delegateAfter != nil else { return }
-        for approval in allPending { delegate(approval) }
+        guard isLocked, isDelegating else { return }
+        for entry in queue where entry.acceptsQuestion { delegate(entry.approval) }
     }
 
     public func receive(_ request: GuardRequest) {
@@ -124,9 +133,17 @@ public final class AgentApprovals {
 
     private func askOrRemember(_ request: GuardRequest, _ subject: ApprovalSubject) {
         let project = projectRoot(request.use.cwd ?? home)
-        guard let command = request.use.command, let remembered,
-            remembered.matches(command, subject: subject, project: project)
-        else { return enqueue(request, subject) }
+        guard !request.isTruncated, let command = request.use.command, let remembered else {
+            return enqueue(request, subject)
+        }
+        do {
+            guard try remembered.isRemembered(command, subject: subject, project: project) else {
+                return enqueue(request, subject)
+            }
+        } catch {
+            onChange?(.rememberedUnavailable(error))
+            return enqueue(request, subject)
+        }
         request.reply(.allow)
         onChange?(.allowedByRule(pane: request.pane, project: project))
     }
@@ -145,12 +162,14 @@ public final class AgentApprovals {
         let approval = PendingApproval(
             id: request.id, pane: request.pane, subject: subject, since: request.receivedAt,
             deadline: request.receivedAt.addingTimeInterval(timeout),
-            delegateAt: delegateAfter.map { request.receivedAt.addingTimeInterval($0) },
+            delegateAt: request.acceptsQuestion ? delegateAfter.map { request.receivedAt.addingTimeInterval($0) } : nil,
             project: projectRoot(request.use.cwd ?? home))
         queue.append(
-            Entry(approval: approval, reply: request.reply, command: request.isTruncated ? nil : request.use.command))
+            Entry(
+                approval: approval, reply: request.reply, command: request.isTruncated ? nil : request.use.command,
+                acceptsQuestion: request.acceptsQuestion))
         onChange?(.waiting(approval))
-        if isScreenLocked, approval.delegateAt != nil { delegate(approval) }
+        if isScreenLocked, isDelegating, request.acceptsQuestion { delegate(approval) }
     }
 
     private func delegate(_ approval: PendingApproval) {
@@ -208,14 +227,17 @@ public final class AgentApprovals {
     }
 
     /// A1: approves and remembers the command in its project. A command the CLI cut is approved but never
-    /// remembered. If the store cannot be written nothing is decided and the card stays. False when nothing waits.
+    /// remembered. If the store cannot be written nothing is decided and the card stays.
     @discardableResult
-    public func approveAlways(_ id: UUID) throws(ApprovedCommandsError) -> Bool {
-        guard let entry = queue.first(where: { $0.approval.id == id }) else { return false }
-        if let command = entry.command, let remembered {
-            try remembered.remember(command, subject: entry.approval.subject, project: entry.approval.project)
+    public func approveAlways(_ id: UUID) throws(ApprovedCommandsError) -> ApproveAlwaysOutcome {
+        guard let entry = queue.first(where: { $0.approval.id == id }) else { return .nothingWaiting }
+        guard let command = entry.command, let remembered else {
+            approve(id)
+            return .approvedOnly
         }
-        return approve(id)
+        try remembered.remember(command, subject: entry.approval.subject, project: entry.approval.project)
+        approve(id)
+        return .remembered
     }
 
     @discardableResult
@@ -231,6 +253,7 @@ public final class AgentApprovals {
             settle(
                 entry.approval.id, with: .deny(GuardReasons.expired(minutes: minutes, texts: texts)), approved: false)
         }
+        guard isDelegating else { return nextDeadline }
         for entry in queue where entry.approval.delegateAt.map({ $0 <= now }) == true { delegate(entry.approval) }
         // Review 2: the caller reschedules from this, even when nothing expired (a clock set back).
         return nextDeadline
@@ -281,7 +304,7 @@ public struct HandleApprovalChange {
         case .settled(let approval, _, let remaining) where remaining == 0,
             .delegated(let approval, let remaining) where remaining == 0:
             update(approval.pane, in: &set) { $0.approvalSettled(in: approval.pane) }
-        case .settled, .delegated, .blocked, .allowedByRule: break
+        case .settled, .delegated, .blocked, .allowedByRule, .rememberedUnavailable: break
         }
     }
 

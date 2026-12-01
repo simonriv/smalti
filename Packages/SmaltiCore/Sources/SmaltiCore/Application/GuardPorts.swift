@@ -19,13 +19,17 @@ public struct GuardRequest: Sendable {
     public let receivedAt: Date
     /// The CLI cut the command to send it: it cannot be judged again, so it always asks.
     public let isTruncated: Bool
+    /// A1 (review 1): the CLI can print an `ask`. One from before A1 cannot, and would let an unread answer through
+    /// when its own verdict allowed, so its requests are never handed over.
+    public let acceptsQuestion: Bool
     public let reply: @Sendable (GuardDecision) -> Void
 
     public init(
         id: UUID, pane: PaneID, use: ToolUse, environmentHosts: [String], localVerdict: GuardVerdict, receivedAt: Date,
-        isTruncated: Bool = false, reply: @escaping @Sendable (GuardDecision) -> Void
+        isTruncated: Bool = false, acceptsQuestion: Bool = false, reply: @escaping @Sendable (GuardDecision) -> Void
     ) {
         self.isTruncated = isTruncated
+        self.acceptsQuestion = acceptsQuestion
         self.id = id
         self.pane = pane
         self.use = use

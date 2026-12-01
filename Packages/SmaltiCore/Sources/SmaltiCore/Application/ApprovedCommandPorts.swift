@@ -12,7 +12,8 @@ public protocol ApprovedCommands: AnyObject {
     func replace(with commands: [ApprovedCommand]) throws(ApprovedCommandsError)
 }
 
-/// Port (A1): a one-way digest of a command's exact text, so the text never reaches the disk.
+/// Port (A1): a one-way, per-install keyed digest of a command's exact text, so neither the text nor a guessable
+/// hash of it reaches the disk.
 public protocol CommandDigest: Sendable {
-    func digest(_ command: String) -> String
+    func digest(_ command: String) throws(ApprovedCommandsError) -> String
 }

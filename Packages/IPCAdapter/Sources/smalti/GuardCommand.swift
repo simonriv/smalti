@@ -125,7 +125,8 @@ enum GuardCommand {
         switch (local, app?.decision) {
         case (.deny(let denial), _): HookOutput.denial(denial.reason)
         case (_, .deny?): HookOutput.denial(app?.reason ?? texts.unreachable)
-        case (_, .ask?): HookOutput.question(app?.reason ?? texts.unreachable)
+        // Review 1 of A1: an `ask` without its reason cannot be shown, so it is read as no answer.
+        case (_, .ask?): app?.reason.map(HookOutput.question) ?? HookOutput.denial(texts.unreachable)
         case (_, .allow?): ""
         case (.allow, nil): ""
         case (.ask, nil): HookOutput.denial(texts.unreachable)
@@ -136,6 +137,8 @@ enum GuardCommand {
         var kept: [String: Any] = [
             "tool_name": screened.use.tool, "env_database_hosts": screened.environmentHosts,
             "local_verdict": screened.verdictName,
+            // A1: this CLI prints an `ask`, so the app may hand the decision to Claude.
+            "accepts_ask": true,
         ]
         let toolInput: [String: String?] = [
             "command": screened.use.command, "file_path": screened.use.filePath, "path": screened.use.searchPath,

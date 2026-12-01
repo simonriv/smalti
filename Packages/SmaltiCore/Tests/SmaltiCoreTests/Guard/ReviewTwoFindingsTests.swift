@@ -101,8 +101,8 @@ struct ReviewTwoFindingsTests {
 
         let next = approvals.expire(now: t0.addingTimeInterval(-3_600))
 
-        // A1: the next event is the hand-over to Claude, before the 10-minute expiry.
-        #expect(next == t0.addingTimeInterval(TimeInterval(GuardSettings.standardDelegateAfterSeconds)))
+        // A1: this request's CLI does not say it can ask, so it is never handed over: the expiry is next.
+        #expect(next == t0.addingTimeInterval(AgentApprovals.standardTimeout))
     }
 
     @Test func decidingAGoneApprovalSaysSo() {

@@ -551,11 +551,11 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] `docs/plans/F7.5-A1-aprobar-a-distancia.md`
 
 #### Bloque 1 · Dominio y adaptadores
-- [ ] T1 · La decisión «delegar» de punta a punta
-- [ ] T2 · `[guards] delegate_after_seconds`
-- [ ] T3 · `AgentApprovals` delega
-- [ ] T4 · Aprobaciones recordadas en el dominio
-- [ ] T5 · `FileApprovedCommands` y `SHA256CommandDigest`
+- [x] T1 · La decisión «delegar» de punta a punta
+- [x] T2 · `[guards] delegate_after_seconds`
+- [x] T3 · `AgentApprovals` delega
+- [x] T4 · Aprobaciones recordadas en el dominio
+- [x] T5 · `FileApprovedCommands` y `SHA256CommandDigest`
 - [ ] Revisión intermedia 1 + mutación
 #### Bloque 2 · App
 - [ ] T6 · Composición, flags y bloqueo de pantalla

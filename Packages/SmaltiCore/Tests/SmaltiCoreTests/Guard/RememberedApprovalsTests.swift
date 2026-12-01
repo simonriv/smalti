@@ -21,12 +21,12 @@ struct RememberedApprovalsTests {
             home: "/Users/u")
         return GuardRequest(
             id: UUID(), pane: pane, use: use, environmentHosts: hosts, localVerdict: verdict, receivedAt: t0,
-            isTruncated: truncated, reply: { log.record($0) })
+            isTruncated: truncated, acceptsQuestion: true, reply: { log.record($0) })
     }
 
-    private func approvals(_ store: InMemoryApprovedCommands) -> AgentApprovals {
+    private func approvals(_ store: InMemoryApprovedCommands, texts: GuardTexts = .spanish) -> AgentApprovals {
         let approvals = AgentApprovals(
-            home: "/Users/u", texts: .spanish,
+            home: "/Users/u", texts: texts,
             projectRoot: { $0.hasPrefix("/Users/u/dev/rizaria") ? "/Users/u/dev/rizaria" : $0 })
         approvals.remembered = RememberedApprovals(store: store, digest: FakeCommandDigest())
         return approvals
@@ -41,7 +41,7 @@ struct RememberedApprovalsTests {
         let log = ReplyLog()
         approvals.receive(request(command, cwd: cwd, log: log))
         let id = try #require(approvals.allPending.first?.id)
-        #expect(try approvals.approveAlways(id))
+        #expect(try approvals.approveAlways(id) == .remembered)
         #expect(log.all == [.allow])
         return store
     }
@@ -52,9 +52,9 @@ struct RememberedApprovalsTests {
         let entry = try #require(store.stored.first)
         #expect(entry.project == rizaria)
         #expect(entry.environment == .production)
+        #expect(entry.rule == "pnpm db:push")
         #expect(entry.digest == "d:pnpm db:push postgres://u:secreto@db.x.io/app")
         #expect(!entry.display.contains("secreto"))
-        #expect(!entry.rule.isEmpty)
     }
 
     @Test func rememberedCommandIsAllowedWithoutACard() throws {
@@ -129,7 +129,7 @@ struct RememberedApprovalsTests {
         approvals.receive(request("terraform destroy", truncated: true, log: log))
         let id = try #require(approvals.allPending.first?.id)
 
-        #expect(try approvals.approveAlways(id))
+        #expect(try approvals.approveAlways(id) == .approvedOnly)
 
         #expect(log.all == [.allow])
         #expect(store.stored.isEmpty)
@@ -165,25 +165,50 @@ struct RememberedApprovalsTests {
         #expect(approvals.allPending.count == 1)
     }
 
-    /// Review focus 4.
-    @Test func unreadableStoreRemembersNothing() throws {
+    /// Review focus 4 and review 1 (M9): the card asks, and the failure is reported.
+    @Test func unreadableStoreRemembersNothingAndSaysSo() throws {
         let store = try remembering("terraform destroy")
-        store.failure = .unreadable(path: "/s/approved-commands.json", reason: "JSON inválido")
+        let failure = ApprovedCommandsError.unreadable(path: "/s/approved-commands.json", reason: "JSON inválido")
+        store.failure = failure
         let approvals = approvals(store)
+        var changes: [AgentApprovalChange] = []
+        approvals.onChange = { changes.append($0) }
 
         approvals.receive(request("terraform destroy", log: ReplyLog()))
 
         #expect(approvals.allPending.count == 1)
+        #expect(changes.first == .rememberedUnavailable(failure))
+    }
+
+    /// Review 1 (M2): the key does not depend on the interface language.
+    @Test func rememberedInSpanishMatchesInEnglish() throws {
+        let store = try remembering("terraform destroy")
+        let approvals = approvals(store, texts: .english)
+        let log = ReplyLog()
+
+        approvals.receive(request("terraform destroy", log: log))
+
+        #expect(log.all == [.allow])
+    }
+
+    /// Review 1 (M8).
+    @Test func approveAlwaysWithoutAStoreOnlyApproves() throws {
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+        approvals.receive(request("terraform destroy", log: ReplyLog()))
+        let id = try #require(approvals.allPending.first?.id)
+
+        #expect(try approvals.approveAlways(id) == .approvedOnly)
+        #expect(try approvals.approveAlways(id) == .nothingWaiting)
     }
 
     @Test func forgetOneAsksAgain() throws {
         let store = try remembering("terraform destroy")
         let remembered = RememberedApprovals(store: store, digest: FakeCommandDigest())
-        let entry = try #require(remembered.entries(in: rizaria).first)
+        let entry = try #require(try remembered.entries(in: rizaria).first)
 
         try remembered.forget(entry)
 
-        #expect(remembered.entries(in: rizaria).isEmpty)
+        #expect(try remembered.entries(in: rizaria).isEmpty)
     }
 
     @Test func forgetAllLeavesOtherProjects() throws {
@@ -195,8 +220,8 @@ struct RememberedApprovalsTests {
 
         try remembered.forgetAll(in: rizaria)
 
-        #expect(remembered.entries(in: rizaria).isEmpty)
-        #expect(remembered.entries(in: "/Users/u/dev/solen").count == 1)
+        #expect(try remembered.entries(in: rizaria).isEmpty)
+        #expect(try remembered.entries(in: "/Users/u/dev/solen").count == 1)
     }
 
     @Test func rememberingTwiceKeepsOneEntry() throws {
@@ -206,8 +231,7 @@ struct RememberedApprovalsTests {
         let remembered = try #require(approvals.remembered)
         let subject = ApprovalSubject(
             command: "terraform destroy",
-            findings: try #require(store.stored.first).rule.isEmpty
-                ? [] : [GuardFinding(rule: try #require(store.stored.first).rule, environment: .undetermined)])
+            findings: [GuardFinding(rule: "terraform destroy", environment: .undetermined)])
 
         try remembered.remember("terraform destroy", subject: subject, project: rizaria)
 

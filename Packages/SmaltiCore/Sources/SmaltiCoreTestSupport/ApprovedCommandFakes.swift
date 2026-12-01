@@ -27,5 +27,5 @@ public final class InMemoryApprovedCommands: ApprovedCommands {
 public struct FakeCommandDigest: CommandDigest {
     public init() {}
 
-    public func digest(_ command: String) -> String { "d:" + command }
+    public func digest(_ command: String) throws(ApprovedCommandsError) -> String { "d:" + command }
 }

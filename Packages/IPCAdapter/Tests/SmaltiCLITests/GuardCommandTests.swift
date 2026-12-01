@@ -164,6 +164,21 @@ struct GuardCommandTests {
         #expect(output == Self.denial(GuardTexts.spanish.unreachable))
     }
 
+    /// Review 1 of A1 (I1): the app only hands a decision to a CLI that says it can ask.
+    @Test func requestSaysItCanAsk() {
+        let transport = run(Self.bash("terraform destroy"), .unreachable).transport
+
+        #expect(transport.payload["accepts_ask"] as? Bool == true)
+    }
+
+    /// Review 1 of A1 (M10): an `ask` without its reason cannot be shown, so it denies.
+    @Test func askWithoutReasonDenies() {
+        let ask = IPCResponse(ok: true, error: nil, decision: .ask, reason: nil)
+
+        #expect(
+            run(Self.bash("terraform destroy"), .response(ask)).output == Self.denial(GuardTexts.spanish.unreachable))
+    }
+
     @Test func appAllowIsSilent() {
         let allow = IPCResponse(ok: true, error: nil, decision: .allow, reason: nil)
 

@@ -149,6 +149,37 @@ struct GuardSocketTests {
         #expect(request.isTruncated)
     }
 
+    @Test func acceptsAskFlagReachesTheRequest() async throws {
+        let telemetry = try server()
+        defer { telemetry.stop() }
+        var requests = telemetry.requests().makeAsyncIterator()
+        let payload: [String: Any] = ["tool_name": "Bash", "tool_input": ["command": "echo"], "accepts_ask": true]
+        let line = try IPCCodec.encode(
+            IPCRequest(
+                guardFor: pane.description, hook: "PreToolUse",
+                payload: try JSONSerialization.data(withJSONObject: payload)))
+
+        let answer = send(line)
+        let request = try #require(await requests.next())
+        request.reply(.allow)
+        _ = await answer.value
+
+        #expect(request.acceptsQuestion)
+    }
+
+    @Test func aRequestWithoutTheFlagCannotAsk() async throws {
+        let telemetry = try server()
+        defer { telemetry.stop() }
+        var requests = telemetry.requests().makeAsyncIterator()
+
+        let answer = send(guardLine("terraform destroy"))
+        let request = try #require(await requests.next())
+        request.reply(.allow)
+        _ = await answer.value
+
+        #expect(!request.acceptsQuestion)
+    }
+
     /// Review 1: the event a guard reports keeps F2's limits: at most 2,000 characters, and redacted.
     @Test func guardEventSummaryIsCappedAndRedacted() async throws {
         let telemetry = try server()
