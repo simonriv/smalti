@@ -533,3 +533,11 @@
 #### Bloque 4 · Cierre
 - [x] T11 · Mediciones, capturas, checklist, revisión final
 - [x] T12 · 0.9.0, PRs, release y despliegue
+
+## Correcciones tras el uso (2026-12-01, antes de F10)
+
+Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-12-01).
+
+- [x] `exit N` del prompt a la derecha y transitorio (PR #67)
+- [x] F7.5 · A1 Aprobar a distancia (PR #68)
+- [x] Descargas por versión desde GitHub, sin analíticas en la web (PR #69)
