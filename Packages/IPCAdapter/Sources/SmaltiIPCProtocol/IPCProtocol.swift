@@ -19,6 +19,8 @@ public struct IPCRequest: Equatable, Sendable {
     public static let eventKind = "event"
     /// F7.5: a `PreToolUse` that waits for Smalti's decision on the same connection.
     public static let guardKind = "guard"
+    /// F10: `smalti review <action> --id <id>` from Neovim's review script; `hook` carries the action.
+    public static let reviewKind = "review"
 
     public init(pane: String, hook: String, payload: Data) {
         self.init(version: IPCLimits.version, kind: Self.eventKind, pane: pane, hook: hook, payload: payload)
@@ -26,6 +28,11 @@ public struct IPCRequest: Equatable, Sendable {
 
     public init(guardFor pane: String, hook: String, payload: Data) {
         self.init(version: IPCLimits.version, kind: Self.guardKind, pane: pane, hook: hook, payload: payload)
+    }
+
+    public init(review action: String, id: String) {
+        let payload = (try? JSONSerialization.data(withJSONObject: ["id": id])) ?? Data("{}".utf8)
+        self.init(version: IPCLimits.version, kind: Self.reviewKind, pane: "", hook: action, payload: payload)
     }
 
     init(version: Int, kind: String, pane: String, hook: String, payload: Data) {

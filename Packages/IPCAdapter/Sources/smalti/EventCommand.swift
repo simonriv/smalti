@@ -64,6 +64,8 @@ enum EventCommand {
                 GuardCommand.run(invocation, transport: guardTransport, deadline: GuardCommand.deadline), terminator: ""
             )
             return 0
+        case "review":
+            return ReviewCommand.run(invocation, transport: guardTransport)
         case "event" where invocation.arguments.count == 2 && invocation.arguments[1] == "PreToolUse":
             let input = invocation.input()
             print(preToolUseOutput(input, environment: invocation.environment), terminator: "")

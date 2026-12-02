@@ -34,3 +34,27 @@ public protocol ReviewDrafts: AnyObject {
     /// Removes the draft only: the overflow file stays, the prompt Claude read points at it.
     func remove(_ id: UUID)
 }
+
+/// What Neovim's review script asks through `smalti review <action> --id <id>`.
+public enum ReviewAction: String, Sendable, CaseIterable {
+    case submit
+    case approve
+    case close
+}
+
+public struct ReviewActionRequest: Equatable, Sendable {
+    public let id: UUID
+    public let action: ReviewAction
+
+    public init(id: UUID, action: ReviewAction) {
+        self.id = id
+        self.action = action
+    }
+}
+
+/// Port (F10): the decisions Neovim sends while a review is open.
+@MainActor
+public protocol ReviewActions: AnyObject {
+    /// One consumer: iterate it once.
+    func reviewActions() -> AsyncStream<ReviewActionRequest>
+}
