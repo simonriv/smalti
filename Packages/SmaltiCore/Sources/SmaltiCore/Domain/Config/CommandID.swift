@@ -169,6 +169,27 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
         return nil
     }
 
+    private static let reviewApprovePrefix = "review.approve."
+    private static let reviewSubmitPrefix = "review.submit."
+    private static let reviewReopenPrefix = "review.reopen."
+
+    /// ⌘K (F10): the three entries of a review waiting anywhere.
+    public static func reviewApprove(id: UUID) -> CommandID { CommandID(rawValue: reviewApprovePrefix + id.uuidString) }
+    public static func reviewSubmit(id: UUID) -> CommandID { CommandID(rawValue: reviewSubmitPrefix + id.uuidString) }
+    public static func reviewReopen(id: UUID) -> CommandID { CommandID(rawValue: reviewReopenPrefix + id.uuidString) }
+
+    /// The review this command decides or reopens, if it names one.
+    public var review: ReviewCommand? {
+        let kinds: [(String, (UUID) -> ReviewCommand)] = [
+            (Self.reviewApprovePrefix, ReviewCommand.approve), (Self.reviewSubmitPrefix, ReviewCommand.submit),
+            (Self.reviewReopenPrefix, ReviewCommand.reopen),
+        ]
+        for (prefix, make) in kinds where rawValue.hasPrefix(prefix) {
+            return UUID(uuidString: String(rawValue.dropFirst(prefix.count))).map(make)
+        }
+        return nil
+    }
+
     /// The F5 commands, in the order ⌘K, the help and the menu list them.
     static let appearance: [CommandID] = [
         appearanceOpen, promptStudio, themeOpen, themeNext, ansiReset, promptApply, promptExport, legibilityToggle,
@@ -291,6 +312,13 @@ public enum ApprovalCommand: Equatable, Sendable {
     case reject(UUID)
     /// A1.
     case approveAlways(UUID)
+}
+
+/// F10: what a ⌘K review entry does.
+public enum ReviewCommand: Equatable, Sendable {
+    case approve(UUID)
+    case submit(UUID)
+    case reopen(UUID)
 }
 
 public enum NamedLayoutCommand: Equatable, Sendable {

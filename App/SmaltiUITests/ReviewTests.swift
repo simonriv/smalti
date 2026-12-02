@@ -117,4 +117,72 @@ final class ReviewTests: SmaltiUITestCase {
         waitForReviewPane(showing: "M app.txt")
         XCTAssertEqual(contents(out), "", "the hook answered before the user decided")
     }
+
+    // MARK: - C5, C8: deciding from Smalti
+
+    private var card: XCUIElement { app.element("smalti.approvalCard") }
+
+    private func expectReviewCard() {
+        XCTAssertTrue(card.waitForExistence(timeout: 15), "no review card")
+        let command = app.element("smalti.approvalCommand")
+        XCTAssertTrue((command.value as? String ?? "").contains("git push"), "card shows \(command.value ?? "nil")")
+    }
+
+    func testApproveLetsCommandThrough() throws {
+        try launchSmalti(review: true)
+        try makeRepository()
+        let out = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+        expectReviewCard()
+
+        app.typeKey(.return, modifierFlags: [.command, .shift])
+
+        waitFor(out, toContain: "exit=0")
+        XCTAssertEqual(contents(out), "exit=0\n")
+        waitForTerminals(1)
+        let again = try guardCommand("gh pr merge 1", name: "b")
+        waitFor(again, toContain: "exit=0")
+        XCTAssertEqual(terminals.count, 1, "the same diff asked again")
+        app.run(
+            "git -C '\(repo.path(percentEncoded: false))' -c user.name=T -c user.email=t@e commit -q --allow-empty -m more; clear"
+        )
+        let third = try guardCommand("git push", name: "c")
+        waitForTerminals(2)
+        XCTAssertEqual(contents(third), "")
+    }
+
+    func testRejectWithoutCommentsDenies() throws {
+        try launchSmalti(review: true)
+        try makeRepository()
+        let out = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+        expectReviewCard()
+
+        app.typeKey(.escape, modifierFlags: [.command, .shift])
+
+        waitFor(out, toContain: "exit=0")
+        XCTAssertTrue(contents(out).contains("\"permissionDecision\":\"deny\""), contents(out))
+        XCTAssertTrue(contents(out).contains("no aprobó"), contents(out))
+        waitForTerminals(1)
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+    }
+
+    func testCommandPaletteReopens() throws {
+        try launchSmalti(review: true)
+        try makeRepository()
+        let out = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+        waitForReviewPane(showing: "M app.txt")
+
+        app.typeText("q")
+        waitForTerminals(1)
+        expectReviewCard()
+        openPalette()
+        app.typeText("reabrir")
+        app.typeKey(.return, modifierFlags: [])
+
+        waitForTerminals(2)
+        waitForReviewPane(showing: "M app.txt")
+        XCTAssertEqual(contents(out), "", "closing Neovim decided the review")
+    }
 }

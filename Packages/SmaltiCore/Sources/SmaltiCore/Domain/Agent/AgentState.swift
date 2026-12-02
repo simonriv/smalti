@@ -34,6 +34,8 @@ public enum WaitReason: Equatable, Sendable {
     case attention(String)
     /// F7.5: Smalti holds a guarded command until the user approves it.
     case approval(ApprovalSubject)
+    /// F10: Smalti holds an integrating command until the user reviews it.
+    case review(command: String)
 }
 
 /// The state shown for an agent, always with the same colour: working green, waiting amber, failed red,

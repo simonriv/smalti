@@ -9,9 +9,25 @@ public struct PendingReview: Equatable, Sendable {
     /// nil when git could not tell what would be integrated; `problem` says why.
     public let changeSet: ReviewChangeSet?
     public let problem: String?
+    /// When the first integrating command came.
+    public let since: Date
     public let deadline: Date
     /// The guard already answered «still open»: a decision now reaches the agent as a message in its pane.
     public let isExpired: Bool
+
+    public init(
+        id: UUID, pane: PaneID, command: String, changeSet: ReviewChangeSet?, problem: String?, since: Date,
+        deadline: Date, isExpired: Bool
+    ) {
+        self.id = id
+        self.pane = pane
+        self.command = command
+        self.changeSet = changeSet
+        self.problem = problem
+        self.since = since
+        self.deadline = deadline
+        self.isExpired = isExpired
+    }
 }
 
 public enum ReviewChange: Equatable, Sendable {
@@ -118,7 +134,7 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         }
         let review = PendingReview(
             id: request.id, pane: request.pane, command: found.text, changeSet: nil, problem: nil,
-            deadline: request.receivedAt.addingTimeInterval(timeout), isExpired: false)
+            since: request.receivedAt, deadline: request.receivedAt.addingTimeInterval(timeout), isExpired: false)
         entries.append(Entry(review: review, waiters: [waiter], isReady: false, directory: directory))
         let id = request.id
         lookups[id] = Task { [changes, settings] in
@@ -184,7 +200,7 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         let review = entries[index].review
         entries[index].review = PendingReview(
             id: review.id, pane: review.pane, command: review.command, changeSet: changeSet, problem: problem,
-            deadline: review.deadline, isExpired: false)
+            since: review.since, deadline: review.deadline, isExpired: false)
         entries[index].isReady = true
         onChange?(.waiting(entries[index].review))
     }
@@ -348,13 +364,13 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
 extension PendingReview {
     fileprivate func expired() -> PendingReview {
         PendingReview(
-            id: id, pane: pane, command: command, changeSet: changeSet, problem: problem, deadline: deadline,
-            isExpired: true)
+            id: id, pane: pane, command: command, changeSet: changeSet, problem: problem, since: since,
+            deadline: deadline, isExpired: true)
     }
 
     fileprivate func reopened(deadline: Date) -> PendingReview {
         PendingReview(
-            id: id, pane: pane, command: command, changeSet: changeSet, problem: problem, deadline: deadline,
-            isExpired: false)
+            id: id, pane: pane, command: command, changeSet: changeSet, problem: problem, since: since,
+            deadline: deadline, isExpired: false)
     }
 }

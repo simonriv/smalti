@@ -70,6 +70,8 @@ public enum AttentionReason: Equatable, Sendable {
     case failure(String)
     /// F7.5: a guarded command waits for the user's approval.
     case approval(command: String, environment: EnvironmentKind)
+    /// F10: an integrating command waits for the user's review.
+    case review(command: String)
 }
 
 public struct AgentTransition: Equatable, Sendable {

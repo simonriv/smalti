@@ -1251,7 +1251,9 @@ final class AppComposition {
             approvals: approvals, entries: { [weak self] in self?.approvalEntries() ?? [] },
             panesChanged: { [weak self] in self?.retainApprovals() },
             secrets: ProtectProjectSecrets(permissions: ClaudeProjectPermissions(), home: home),
-            projectRoot: projectRoot, remembered: remembered)
+            projectRoot: projectRoot, remembered: remembered, reviews: reviews,
+            reviewEntries: { [weak self] in self?.reviewEntries() ?? [] },
+            reviewOf: { [weak self] pane in self?.review(of: pane) })
         return agents
     }
 
@@ -1273,7 +1275,25 @@ final class AppComposition {
 
     private func reviewChanged(_ change: ReviewChange) {
         reviewCoordinator?.handle(change)
+        compositions.forEach { $0.controller.handleReview(change) }
         scheduleReviewExpiry()
+    }
+
+    /// The waiting reviews of every window, with their workspace's name.
+    private func reviewEntries() -> [ReviewEntry] {
+        (reviews?.allPending ?? []).compactMap { review in
+            let set = composition(containing: review.pane)?.controller.set
+            let workspace = set?.workspace(containing: review.pane).flatMap { id in
+                set?.workspaces.first { $0.id == id }?.name
+            }
+            return workspace.map { ReviewEntry(review: review, workspace: $0) }
+        }
+    }
+
+    /// The review a pane's keys decide: its agent's, or the one its Neovim review mode shows.
+    private func review(of pane: PaneID) -> PendingReview? {
+        reviews?.pending(in: pane)
+            ?? reviews?.allPending.first { reviewCoordinator?.editor(of: $0.id) == pane }
     }
 
     private func isAgentWaiting(_ pane: PaneID) -> Bool {

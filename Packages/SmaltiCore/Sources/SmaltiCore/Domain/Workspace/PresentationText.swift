@@ -28,6 +28,8 @@ public struct HeaderDetail: Equatable, Sendable {
         switch agent.state {
         case .waiting(let since, .approval):
             return HeaderDetail(text: texts.waitingForApproval(elapsed(since)), tone: .waiting)
+        case .waiting(let since, .review):
+            return HeaderDetail(text: texts.waitingForReview(elapsed(since)), tone: .waiting)
         case .waiting(let since, _):
             return HeaderDetail(text: texts.waiting(elapsed(since)), tone: .waiting)
         case .failed(let since, _):

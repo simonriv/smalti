@@ -32,6 +32,13 @@ public struct ReviewTexts: Sendable, Equatable {
     public let confirmApprove: PluralText
     public let yesKey: String
     public let sendFailed: String
+    /// The card's footer and its two endings; ⌘K's three entries per review.
+    public let cardFooter: TextTemplate
+    public let expires: TextTemplate
+    public let expiredNote: String
+    public let paletteApprove: TextTemplate
+    public let paletteSubmit: TextTemplate
+    public let paletteReopen: TextTemplate
 
     public static let spanish = ReviewTexts(
         prompt:
@@ -73,7 +80,12 @@ public struct ReviewTexts: Sendable, Equatable {
         confirmApprove: PluralText(
             one: "Hay {count} comentario sin enviar. ¿Aprobar de todas formas? (s/n)",
             other: "Hay {count} comentarios sin enviar. ¿Aprobar de todas formas? (s/n)"),
-        yesKey: "s", sendFailed: "Smalti no recibió la decisión: inténtalo de nuevo.")
+        yesKey: "s", sendFailed: "Smalti no recibió la decisión: inténtalo de nuevo.",
+        cardFooter: "{approve} aprobar   {send} enviar comentarios   {expires}", expires: "vence en {minutes} min",
+        expiredNote: "plazo vencido: llega a Claude cuando espere",
+        paletteApprove: "Aprobar revisión de “{quote}” en {workspace}",
+        paletteSubmit: "Enviar revisión de “{quote}” en {workspace}",
+        paletteReopen: "Reabrir revisión de “{quote}” en {workspace}")
 
     public static let english = ReviewTexts(
         prompt:
@@ -113,5 +125,10 @@ public struct ReviewTexts: Sendable, Equatable {
         confirmApprove: PluralText(
             one: "{count} comment is not sent. Approve anyway? (y/n)",
             other: "{count} comments are not sent. Approve anyway? (y/n)"),
-        yesKey: "y", sendFailed: "Smalti did not get the decision: try again.")
+        yesKey: "y", sendFailed: "Smalti did not get the decision: try again.",
+        cardFooter: "{approve} approve   {send} send comments   {expires}", expires: "expires in {minutes} min",
+        expiredNote: "deadline passed: reaches Claude once it waits",
+        paletteApprove: "Approve Review of “{quote}” in {workspace}",
+        paletteSubmit: "Send Review of “{quote}” in {workspace}",
+        paletteReopen: "Reopen Review of “{quote}” in {workspace}")
 }

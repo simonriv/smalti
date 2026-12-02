@@ -114,6 +114,8 @@ final class ApprovalCardView: NSView {
     func show(_ content: ApprovalCardContent) {
         let isSameCommand = self.content.map(content.showsSameCommand(as:)) ?? false
         self.content = content
+        shownReview = nil
+        rejectLabel.stringValue = String(localized: "reject")
         counter.stringValue = content.counter
         approveKey.text = content.approveKeys
         rejectKey.text = content.rejectKeys
@@ -136,6 +138,37 @@ final class ApprovalCardView: NSView {
         command.setAccessibilityValue(subjectOfCard.command)
         setAccessibilityLabel("\(subjectOfCard.summary(.current)): \(subjectOfCard.command)")
         needsLayout = true
+    }
+
+    /// F10: the review the card shows, so a refresh keeps the command's scroll and selection.
+    private var shownReview: UUID?
+
+    /// F10 (spec «Huecos de diseño»): the same card for a review before integrating: its title, the change it would
+    /// integrate, the held command, and approve / send comments with the deadline.
+    func show(review content: ReviewCardContent) {
+        let isSameReview = shownReview == content.review.id
+        self.content = nil
+        shownReview = content.review.id
+        counter.stringValue = ""
+        approveKey.text = content.approveKeys
+        rejectKey.text = content.sendKeys
+        rejectLabel.stringValue = String(localized: "send comments")
+        alwaysKey.isHidden = true
+        alwaysLabel.isHidden = true
+        expires.stringValue = content.ending
+        footer.setAccessibilityLabel(content.footer)
+        setAccessibilityValue(nil)
+        needsLayout = true
+        guard !isSameReview else { return }
+        title.stringValue = "\(content.title) · \(content.workspace)"
+        let regular: [NSAttributedString.Key: Any] = [
+            .font: theme.interfaceFont(size: tokens.bodyFontSize, weight: 500), .foregroundColor: tokens.body.nsColor,
+        ]
+        let summary = [content.summary, content.note].compactMap { $0 }.joined(separator: " · ")
+        subject.attributedStringValue = NSAttributedString(string: summary, attributes: regular)
+        command.string = content.command
+        command.setAccessibilityValue(content.command)
+        setAccessibilityLabel("\(content.title): \(content.command)")
     }
 
     /// «supabase db push contra **PROD** · proyecto enlazado»: the environment in bold, no new color.
