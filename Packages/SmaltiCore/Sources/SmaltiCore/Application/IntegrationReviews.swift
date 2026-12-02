@@ -1,0 +1,292 @@
+import Foundation
+
+/// A review waiting for the user (spec F10).
+public struct PendingReview: Equatable, Sendable {
+    public let id: UUID
+    public let pane: PaneID
+    /// The integrating command as the agent wrote it.
+    public let command: String
+    /// nil when git could not tell what would be integrated; `problem` says why.
+    public let changeSet: ReviewChangeSet?
+    public let problem: String?
+    public let deadline: Date
+    /// The guard already answered «still open»: a decision now reaches the agent as a message in its pane.
+    public let isExpired: Bool
+}
+
+public enum ReviewChange: Equatable, Sendable {
+    /// Open the review pane and show the card.
+    case waiting(PendingReview)
+    case expired(PendingReview)
+    /// Neovim closed without deciding: the card stays.
+    case closed(PendingReview)
+    case reopen(PendingReview)
+    case decided(id: UUID, pane: PaneID)
+    /// Type `text` into the agent's pane (the guard no longer waits).
+    case deliver(text: String, pane: PaneID)
+    case problem(pane: PaneID, message: String)
+}
+
+/// The reviews before integrating (spec F10): takes the guard's allowed calls that integrate, asks git what they
+/// would integrate, and answers each waiting hook once: approved, sent back with comments, expired, cancelled,
+/// pane closed or app stopping. After the guard's deadline the review stays open and its outcome is typed into the
+/// agent's pane once the agent waits.
+@MainActor
+public final class IntegrationReviews: AllowedToolUseFollowUp {
+    public var settings = ReviewSettings.standard
+    public var onChange: ((ReviewChange) -> Void)?
+    /// Whether the agent of a pane is waiting for the user (amber or stopped), so typing into it is safe.
+    public var isAgentWaiting: (PaneID) -> Bool = { _ in false }
+
+    private let changes: any ReviewChanges
+    private let drafts: any ReviewDrafts
+    private let texts: ReviewTexts
+    private let home: String
+    private let timeout: TimeInterval
+
+    private struct Waiter {
+        let requestID: UUID
+        let reply: @Sendable (GuardDecision) -> Void
+    }
+
+    private struct Entry {
+        var review: PendingReview
+        var waiters: [Waiter]
+        var isReady: Bool
+    }
+
+    private struct DiffKey: Hashable {
+        let root: String
+        let base: String
+        let head: String
+    }
+
+    private var entries: [Entry] = []
+    private var approved: Set<DiffKey> = []
+    private var deliveries: [PaneID: [String]] = [:]
+    private var lookups: [UUID: Task<Void, Never>] = [:]
+
+    public init(
+        changes: any ReviewChanges, drafts: any ReviewDrafts, texts: ReviewTexts, home: String, timeout: TimeInterval
+    ) {
+        self.changes = changes
+        self.drafts = drafts
+        self.texts = texts
+        self.home = home
+        self.timeout = timeout
+    }
+
+    public var allPending: [PendingReview] { entries.filter(\.isReady).map(\.review) }
+
+    public func pending(in pane: PaneID) -> PendingReview? {
+        entries.first { $0.isReady && $0.review.pane == pane }?.review
+    }
+
+    // MARK: - Taking requests
+
+    public func takes(_ request: GuardRequest) -> Bool {
+        guard settings.isEnabled, let command = request.use.command,
+            let found = IntegrationCommands.first(in: command, settings: settings, home: home)
+        else { return false }
+        let waiter = Waiter(requestID: request.id, reply: request.reply)
+        if let index = entries.firstIndex(where: { $0.review.pane == request.pane }) {
+            join(index, waiter, at: request.receivedAt)
+            return true
+        }
+        let review = PendingReview(
+            id: request.id, pane: request.pane, command: found.text, changeSet: nil, problem: nil,
+            deadline: request.receivedAt.addingTimeInterval(timeout), isExpired: false)
+        entries.append(Entry(review: review, waiters: [waiter], isReady: false))
+        let directory = Self.directory(found.directory, cwd: request.use.cwd ?? home)
+        let id = request.id
+        lookups[id] = Task { [changes, settings] in
+            let result: Result<ReviewChangeSet, ReviewChangesError>
+            do throws(ReviewChangesError) {
+                result = .success(try await changes.changes(in: directory, baseBranches: settings.baseBranches))
+            } catch {
+                result = .failure(error)
+            }
+            self.resolve(id, result)
+        }
+        return true
+    }
+
+    /// Lets the git lookups started so far finish (tests and the app's shutdown).
+    func lookupsFinished() async {
+        for task in lookups.values { await task.value }
+    }
+
+    private func join(_ index: Int, _ waiter: Waiter, at date: Date) {
+        entries[index].waiters.append(waiter)
+        guard entries[index].review.isExpired else { return }
+        entries[index].review = entries[index].review.reopened(deadline: date.addingTimeInterval(timeout))
+    }
+
+    private static func directory(_ option: String?, cwd: String) -> String {
+        guard let option else { return cwd }
+        return option.hasPrefix("/") ? option : cwd + "/" + option
+    }
+
+    private func resolve(_ id: UUID, _ result: Result<ReviewChangeSet, ReviewChangesError>) {
+        lookups[id] = nil
+        guard let index = entries.firstIndex(where: { $0.review.id == id }) else { return }
+        switch result {
+        case .success(let set) where set.isEmpty || approved.contains(Self.key(set)):
+            finish(index, with: .allow)
+        case .success(let set):
+            ready(index, changeSet: set, problem: nil)
+        case .failure(.notARepository):
+            finish(index, with: .allow)
+        case .failure(.noBaseBranch(let tried)):
+            ready(index, changeSet: nil, problem: texts.noBase(["branches": tried.joined(separator: ", ")]))
+        case .failure(.gitFailed(let operation, let reason)):
+            ready(index, changeSet: nil, problem: "git \(operation): \(reason)")
+        }
+    }
+
+    private func ready(_ index: Int, changeSet: ReviewChangeSet?, problem: String?) {
+        let review = entries[index].review
+        entries[index].review = PendingReview(
+            id: review.id, pane: review.pane, command: review.command, changeSet: changeSet, problem: problem,
+            deadline: review.deadline, isExpired: false)
+        entries[index].isReady = true
+        onChange?(.waiting(entries[index].review))
+    }
+
+    private static func key(_ set: ReviewChangeSet) -> DiffKey {
+        DiffKey(root: set.root, base: set.baseRevision, head: set.headRevision)
+    }
+
+    // MARK: - Deciding
+
+    public func approve(_ id: UUID) {
+        guard let index = readyIndex(id) else { return }
+        if let set = entries[index].review.changeSet { approved.insert(Self.key(set)) }
+        let review = entries[index].review
+        decide(index, .allow, late: texts.approvedLate(["command": review.command]))
+    }
+
+    public func submit(_ id: UUID) {
+        guard let index = readyIndex(id) else { return }
+        let review = entries[index].review
+        let text = promptText(for: review)
+        decide(index, .deny(text), late: text)
+    }
+
+    public func close(_ id: UUID) {
+        guard let index = readyIndex(id) else { return }
+        onChange?(.closed(entries[index].review))
+    }
+
+    public func reopen(_ id: UUID) {
+        guard let index = readyIndex(id) else { return }
+        onChange?(.reopen(entries[index].review))
+    }
+
+    private func readyIndex(_ id: UUID) -> Int? {
+        entries.firstIndex { $0.isReady && $0.review.id == id }
+    }
+
+    private func promptText(for review: PendingReview) -> String {
+        let rejected = texts.rejectedWithoutComments(["command": review.command])
+        let draft: ReviewDraft?
+        do {
+            draft = try drafts.read(review.id)
+        } catch {
+            onChange?(.problem(pane: review.pane, message: texts.unreadableDraft(["reason": error.detail])))
+            return rejected
+        }
+        guard let draft, !draft.comments.isEmpty, let set = review.changeSet else { return rejected }
+        let prompt = ReviewPrompt.compose(
+            ReviewPromptInput(command: review.command, changeSet: set, comments: draft.comments),
+            overflowPath: drafts.overflowPath(for: review.id), texts: texts)
+        guard let overflow = prompt.overflow else { return prompt.text }
+        do {
+            try drafts.writeOverflow(overflow, for: review.id)
+        } catch {
+            onChange?(.problem(pane: review.pane, message: texts.unreadableDraft(["reason": error.detail])))
+        }
+        return prompt.text
+    }
+
+    /// Answers the waiting hooks, or, past the deadline, queues `late` for the agent's pane.
+    private func decide(_ index: Int, _ decision: GuardDecision, late: String) {
+        let review = entries[index].review
+        if review.isExpired {
+            deliveries[review.pane, default: []].append(late)
+            finish(index, with: nil)
+            if isAgentWaiting(review.pane) { agentWaiting(in: review.pane) }
+        } else {
+            finish(index, with: decision)
+        }
+    }
+
+    private func finish(_ index: Int, with decision: GuardDecision?) {
+        let entry = entries.remove(at: index)
+        if let decision { for waiter in entry.waiters { waiter.reply(decision) } }
+        guard entry.isReady else { return }
+        drafts.remove(entry.review.id)
+        onChange?(.decided(id: entry.review.id, pane: entry.review.pane))
+    }
+
+    // MARK: - Time and things going away
+
+    @discardableResult
+    public func expire(now: Date) -> Date? {
+        for index in entries.indices where entries[index].isReady && !entries[index].review.isExpired {
+            guard entries[index].review.deadline <= now else { continue }
+            let review = entries[index].review
+            for waiter in entries[index].waiters {
+                waiter.reply(.deny(texts.stillOpen(["command": review.command])))
+            }
+            entries[index].waiters = []
+            entries[index].review = review.expired()
+            onChange?(.expired(entries[index].review))
+        }
+        return entries.filter { $0.isReady && !$0.review.isExpired }.map(\.review.deadline).min()
+    }
+
+    public func agentWaiting(in pane: PaneID) {
+        guard let texts = deliveries.removeValue(forKey: pane) else { return }
+        for text in texts { onChange?(.deliver(text: text, pane: pane)) }
+    }
+
+    /// The hook went away (Claude cancelled the tool); with nobody left waiting, the review closes.
+    public func cancel(_ requestID: UUID) {
+        guard let index = entries.firstIndex(where: { $0.waiters.contains { $0.requestID == requestID } }) else {
+            return
+        }
+        entries[index].waiters.removeAll { $0.requestID == requestID }
+        guard entries[index].waiters.isEmpty, !entries[index].review.isExpired else { return }
+        finish(index, with: nil)
+    }
+
+    public func paneClosed(_ pane: PaneID) {
+        deliveries[pane] = nil
+        while let index = entries.firstIndex(where: { $0.review.pane == pane }) {
+            finish(index, with: .deny(texts.rejectedWithoutComments(["command": entries[index].review.command])))
+        }
+    }
+
+    /// The app is quitting: nobody will answer.
+    public func stop() {
+        for task in lookups.values { task.cancel() }
+        while !entries.isEmpty {
+            finish(0, with: .deny(texts.rejectedWithoutComments(["command": entries[0].review.command])))
+        }
+    }
+}
+
+extension PendingReview {
+    fileprivate func expired() -> PendingReview {
+        PendingReview(
+            id: id, pane: pane, command: command, changeSet: changeSet, problem: problem, deadline: deadline,
+            isExpired: true)
+    }
+
+    fileprivate func reopened(deadline: Date) -> PendingReview {
+        PendingReview(
+            id: id, pane: pane, command: command, changeSet: changeSet, problem: problem, deadline: deadline,
+            isExpired: false)
+    }
+}

@@ -40,6 +40,13 @@ public struct GuardRequest: Sendable {
     }
 }
 
+/// F10: something that may hold a call the guard allowed (the review before integrating). Returning true means it
+/// took the request and will answer it.
+@MainActor
+public protocol AllowedToolUseFollowUp: AnyObject {
+    func takes(_ request: GuardRequest) -> Bool
+}
+
 /// Port (F7.5): the guarded tool calls the panes' agents are waiting on.
 @MainActor
 public protocol GuardRequests: AnyObject {

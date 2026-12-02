@@ -65,6 +65,8 @@ public final class AgentApprovals {
     public var onChange: ((AgentApprovalChange) -> Void)?
     /// A1: the commands approved for good; nil remembers nothing.
     public var remembered: RememberedApprovals?
+    /// F10: offered every call the guard allows; it may hold it for a review.
+    public weak var followUp: (any AllowedToolUseFollowUp)?
     private let home: String
     private let timeout: TimeInterval
     private let projectRoot: (String) -> String
@@ -129,7 +131,9 @@ public final class AgentApprovals {
         }
         let context = GuardContext(settings: settings, environmentHosts: request.environmentHosts, texts: texts)
         switch ScreenToolUse.verdict(for: request.use, context: context, home: home) {
-        case .allow: request.reply(.allow)
+        case .allow:
+            if followUp?.takes(request) == true { return }
+            request.reply(.allow)
         case .deny(let denial): request.reply(.deny(denial.reason))
         case .ask(let subject): askOrRemember(request, subject)
         }
