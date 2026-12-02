@@ -38,6 +38,8 @@ struct TilingState {
     var approvals: [PaneID: [PendingApproval]] = [:]
     /// F10: the review the agent of each pane waits on.
     var reviews: [PaneID: PendingReview] = [:]
+    /// F11: panes with a `smalti run` holding secrets (the lock in their header).
+    var vaultRuns: Set<PaneID> = []
     var hasReviewEditor = true
 }
 
@@ -939,11 +941,21 @@ final class TilingController {
     /// Something the views show changed outside this controller (a pane's prompt context).
     func refresh() { publish() }
 
+    /// F11: the panes whose `smalti run` holds secrets; their headers show the lock.
+    func showVaultRuns(_ panes: Set<PaneID>) {
+        guard panes != vaultRuns else { return }
+        vaultRuns = panes
+        publish()
+    }
+
+    private var vaultRuns: Set<PaneID> = []
+
     private var state: TilingState {
         var state = TilingState(
             set: set, config: config, theme: theme, opacities: applied.opacities, message: status.showing,
             home: deps.home, observatory: observatory,
             isSecureInput: isSecureInput, hoveredLink: hoveredLink)
+        state.vaultRuns = vaultRuns
         if let promptHeader {
             for pane in set.active.panes { state.promptHeaders[pane.id] = promptHeader(pane.id) }
         }

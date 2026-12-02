@@ -12,6 +12,9 @@ final class PaneHeaderView: NSView {
     private let detail = NSTextField(labelWithString: "")
     private let contextLabel = NSTextField(labelWithString: "")
     private let contextBar = ContextBar()
+    /// F11: "smalti run" with an open lock while the pane's run holds secrets (a state, not a button).
+    private let vaultRun = NSTextField(labelWithString: "smalti run")  // strings-catalog: keep
+    private let vaultLock = NSImageView()
     private let shortcut: KbdView
     private let row = NSStackView()
     private var theme: Theme
@@ -42,7 +45,11 @@ final class PaneHeaderView: NSView {
             contextBar.widthAnchor.constraint(equalToConstant: theme.header.contextBarWidth),
             contextBar.heightAnchor.constraint(equalToConstant: theme.header.contextBarHeight),
         ])
-        row.setViews([dot, process, directory, spacer, contextLabel, contextBar, detail, shortcut], in: .leading)
+        vaultLock.image = NSImage(systemSymbolName: "lock.open", accessibilityDescription: nil)
+        vaultRun.setAccessibilityIdentifier("smalti.paneVaultRun")
+        row.setViews(
+            [dot, process, directory, spacer, contextLabel, contextBar, vaultLock, vaultRun, detail, shortcut],
+            in: .leading)
         row.spacing = theme.header.gap
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
@@ -72,6 +79,12 @@ final class PaneHeaderView: NSView {
         detail.textColor = header.detail.map { theme.color(for: $0.tone) }?.nsColor
         detail.isHidden = header.detail == nil
         showContext(header.context, theme: theme)
+        vaultRun.font = theme.interfaceFont(size: size)
+        vaultRun.textColor = theme.header.directory.nsColor
+        vaultLock.contentTintColor = theme.header.directory.nsColor
+        vaultLock.symbolConfiguration = .init(pointSize: size - 1, weight: .regular)
+        vaultRun.isHidden = !header.hasVaultRun
+        vaultLock.isHidden = !header.hasVaultRun
         shortcut.text = header.shortcut
         setAccessibilityLabel(header.process)
         setAccessibilityValue(header.directory)

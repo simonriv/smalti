@@ -18,6 +18,7 @@ import ProjectContextAdapter
 import UserNotificationsAdapter
 import OSLog
 import OTLPReceiverAdapter
+import SecureEnclaveVaultAdapter
 import SmaltiCore
 import SparkleUpdatesAdapter
 import TOMLConfigAdapter
@@ -52,6 +53,8 @@ final class AppComposition {
     private var fontScale = FontScale(base: 13)
     private var stateDirectoryForTests: String?
     private var telemetry: UnixSocketTelemetry?
+    private var vault: VaultCoordinator?
+    private var vaultSleep: VaultLockObserver?
     private var observatory: ObservatoryRefresher?
     private var input: InputCoordinator?
     private var completionMenu: CompletionMenuController?
@@ -130,6 +133,15 @@ final class AppComposition {
         #endif
     }
 
+    /// F11: the vault's test flags (software key, fixed Touch ID answer, seed, folder) exist only in Debug.
+    private static var debugVaultArgumentKeys: [String] {
+        #if DEBUG
+            LaunchSettings.vaultArgumentKeys
+        #else
+            []
+        #endif
+    }
+
     /// `-Key value` launch arguments land in the argument domain of the user defaults.
     /// Claude Code's `CLAUDE_CONFIG_DIR` rides along in the same map (LaunchSettings keeps three parameters).
     private static func launchArguments() -> [String: String] {
@@ -138,7 +150,7 @@ final class AppComposition {
                 LaunchSettings.configPathKey, LaunchSettings.shellCommandKey, LaunchSettings.statePathKey,
                 LaunchSettings.claudeHomeKey, LaunchSettings.ollamaURLKey, LaunchSettings.userZdotdirKey,
             ] + LaunchSettings.harnessArgumentKeys + LaunchSettings.telemetryArgumentKeys
-            + debugGuardArgumentKeys
+            + debugGuardArgumentKeys + debugVaultArgumentKeys
         var arguments = keys.reduce(into: [String: String]()) { $0[$1] = UserDefaults.standard.string(forKey: $1) }
         let environment = ProcessInfo.processInfo.environment
         for key in [LaunchSettings.claudeConfigDirKey] + LaunchSettings.harnessEnvironmentKeys {
@@ -267,6 +279,7 @@ final class AppComposition {
         let (controller, visibility) = makeController(dependencies, initial: startup.initial)
         startReviews(startup, engine: engine, cli: endpoints?.cli)
         listenForAgents(on: socket, controller: controller)
+        startVault(startup, cli: endpoints?.cli)
         if let inputSocket { startInput(on: inputSocket, settings: inputSettings, startup: startup, engine: engine) }
         startObservatory(startup, controller: controller)
         let keeper = SessionKeeper(save: SaveSession(archive: archive, transcripts: archive, scrollback: engine))
@@ -465,6 +478,7 @@ final class AppComposition {
                 approvals?.settings = guardSettings(config.guards)
                 scheduleApprovalExpiry()
                 reviews?.settings = config.review
+                vault?.session.update(config.vault)
                 // Review 2: turning the review off leaves an open one waiting for its decision; say so.
                 if !config.review.isEnabled, reviews?.allPending.isEmpty == false {
                     composition.controller.report(ReviewTexts.current.stillOpenAfterDisable)
@@ -1220,6 +1234,97 @@ final class AppComposition {
         return IPCEndpoints(socket: socket, cli: cli, inheritedPath: path, inputSocket: inputSocket)
     }
 
+    // MARK: - Secrets vault (F11)
+
+    /// The vault in `<state>/vault`: the Secure Enclave key (a software one in Debug tests), the sealed file, the
+    /// audit, and the socket's `vault` calls answered only for the `smalti` in this bundle (its cdhash, read now).
+    private func startVault(_ startup: Startup, cli: URL?) {
+        guard let telemetry else { return }
+        let settings = startup.settings
+        let directory = settings.vaultDirectory
+        let fingerprints = HMACFingerprints()
+        let session = VaultSession(
+            key: Self.vaultKey(settings), store: SealedVaultFile(directory: directory),
+            settings: startup.initial.config.vault, now: { .now },
+            didRead: { [weak self] vault in self?.vault?.vaultRead(vault, fingerprints: fingerprints) })
+        let initialSettings = startup.initial.config.vault
+        let resolve = ResolveSecrets(
+            session: session, audit: FileVaultAudit(file: directory.appending(path: "audit.jsonl"), now: { .now }),
+            settings: { [weak self] in self?.controller?.config.vault ?? initialSettings }, now: { .now })
+        let trees = FileTreeFiles()
+        let coordinator = VaultCoordinator(
+            session: session, resolve: resolve,
+            projectOf: { ProjectIdentity.root(of: $0, files: trees) },
+            paneOf: { [weak self] pane in self?.vaultPane(pane) })
+        coordinator.onRunsChanged = { [weak self] panes in
+            self?.compositions.forEach { $0.controller.showVaultRuns(panes) }
+        }
+        vault = coordinator
+        if settings.isScreenLockedAtLaunch { session.screenLocked(true) }
+        vaultSleep = VaultLockObserver { [weak coordinator] in coordinator?.close() }
+        seedVault(session, settings: settings)
+        acceptVaultCalls(on: telemetry, cli: cli, coordinator: coordinator)
+    }
+
+    private func acceptVaultCalls(on telemetry: UnixSocketTelemetry, cli: URL?, coordinator: VaultCoordinator) {
+        guard let cli, let cdhash = try? CodeSigningCallerVerifier.cdhash(ofBinaryAt: cli.path(percentEncoded: false))
+        else {
+            logger.error("vault: the bundled smalti has no readable signature; vault calls stay refused")
+            return
+        }
+        telemetry.acceptVault(VaultSocket(verifier: CodeSigningCallerVerifier(expectedCDHash: cdhash)))
+        let calls = telemetry.vaultCalls()
+        let ends = telemetry.vaultEnds()
+        let refusals = telemetry.vaultRefusals()
+        Task { [weak coordinator] in for await call in calls { coordinator?.handle(call) } }
+        Task { [weak coordinator] in for await end in ends { coordinator?.ended(end) } }
+        Task { [weak coordinator] in for await info in refusals { coordinator?.refused(info) } }
+    }
+
+    /// The Secure Enclave key; in Debug with `-SmaltiVaultSoftwareKey YES`, a software key whose "Touch ID" is
+    /// `-SmaltiVaultAuthorize` (yes when absent).
+    private static func vaultKey(_ settings: LaunchSettings) -> any VaultKey {
+        let directory = settings.vaultDirectory
+        #if DEBUG
+            if settings.usesSoftwareVaultKey {
+                let answer = settings.vaultAuthorization ?? true
+                return SoftwareVaultKey(keyFile: directory.appending(path: "key.software")) { _ in answer }
+            }
+        #endif
+        return SecureEnclaveVaultKey(blobFile: directory.appending(path: "key.se"))
+    }
+
+    /// Debug tests: `-SmaltiVaultSeed` writes its secrets into the vault, which then closes, so the next request
+    /// asks for "Touch ID" as a real one would.
+    private func seedVault(_ session: VaultSession, settings: LaunchSettings) {
+        #if DEBUG
+            guard let file = settings.vaultSeed, let data = try? Data(contentsOf: file),
+                let seed = try? JSONDecoder().decode([String: [String: [String: String]]].self, from: data)
+            else { return }
+            Task {
+                try? await session.update(reason: "seed") { vault in  // strings-catalog: keep
+                    for (project, environments) in seed {
+                        for (environment, secrets) in environments {
+                            for (name, value) in secrets {
+                                guard let reference = SecretReference(parsing: "smalti://\(environment)/\(name)")
+                                else { continue }
+                                vault.set(Array(value.utf8), for: reference, in: ProjectKey(path: project), at: .now)
+                            }
+                        }
+                    }
+                }
+                session.close()
+            }
+        #endif
+    }
+
+    private func vaultPane(_ pane: PaneID) -> VaultCoordinator.Pane? {
+        guard let workspace = workspace(containing: pane), let index = workspace.index(of: pane),
+            let found = workspace.panes.first(where: { $0.id == pane })
+        else { return nil }
+        return VaultCoordinator.Pane(label: "\(workspace.name) · \(index)", hasAgent: found.agent != nil)
+    }
+
     // MARK: - Agent guards (F7.5)
 
     /// The agents' dependencies plus the approvals: one queue for the app, its timer, and what ⌘K lists.
@@ -1348,6 +1453,7 @@ final class AppComposition {
     private func watchScreenLock(lockedAtLaunch: Bool) {
         let observer = ScreenLockObserver { [weak self] isLocked in
             self?.approvals?.screenLocked(isLocked)
+            self?.vault?.screenLocked(isLocked)
             self?.scheduleApprovalExpiry()
         }
         screenLock = observer

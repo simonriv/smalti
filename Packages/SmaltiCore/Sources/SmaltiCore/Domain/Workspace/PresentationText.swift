@@ -49,6 +49,8 @@ public struct HeaderContext: Sendable {
     public var agentDetails: [String: PaneAgentDetail] = [:]
     /// F5 "Solo símbolo": the prompt's context per pane, shown instead of the directory.
     public var promptHeaders: [PaneID: String] = [:]
+    /// F11: panes with a `smalti run` holding secrets right now.
+    public var vaultRuns: Set<PaneID> = []
     /// F7.7: the words of the interface's language.
     public let texts: StatusTexts
 
@@ -72,6 +74,8 @@ public struct PaneHeaderContent: Equatable, Sendable {
     public let shortcut: String
     /// "ctx 41%" before the lifetime, only while the agent works and its load is known (Main.dc.html).
     public private(set) var context: ContextLoad?
+    /// F11: the lock while a `smalti run` of the pane holds secrets (a state, not a button).
+    public private(set) var hasVaultRun = false
 
     public init(process: String, directory: String, status: AgentStateKind?, detail: HeaderDetail?, shortcut: String) {
         self.process = process
@@ -93,6 +97,7 @@ public struct PaneHeaderContent: Equatable, Sendable {
         if pane.agent?.state.kind == .working, let load = agentDetail?.context, load != .unavailable {
             self.context = load
         }
+        hasVaultRun = context.vaultRuns.contains(pane.id)
     }
 }
 

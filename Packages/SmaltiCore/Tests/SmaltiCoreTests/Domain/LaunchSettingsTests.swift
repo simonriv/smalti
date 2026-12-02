@@ -7,6 +7,44 @@ struct LaunchSettingsTests {
     private let home = URL(filePath: "/Users/simon")
     private let defaultState = URL(filePath: "/Users/simon/Library/Application Support/Smalti Dev")
 
+    /// F11: the vault lives in the state directory unless a test points it elsewhere.
+    @Test func vaultDirectoryDefaultsToTheStateDirectory() {
+        let settings = LaunchSettings(arguments: [:], home: home, defaultStateDirectory: defaultState)
+
+        #expect(settings.vaultDirectory == defaultState.appending(path: "vault"))
+        #expect(!settings.usesSoftwareVaultKey)
+        #expect(settings.vaultAuthorization == nil)
+    }
+
+    @Test func vaultArgumentsForTests() {
+        let settings = LaunchSettings(
+            arguments: [
+                LaunchSettings.vaultRootKey: "/tmp/v", LaunchSettings.vaultSoftwareKeyKey: "YES",
+                LaunchSettings.vaultAuthorizeKey: "no",
+            ], home: home, defaultStateDirectory: defaultState)
+
+        #expect(settings.vaultDirectory == URL(filePath: "/tmp/v"))
+        #expect(settings.usesSoftwareVaultKey)
+        #expect(settings.vaultAuthorization == false)
+        #expect(LaunchSettings.vaultArgumentKeys.count == 4)
+    }
+
+    /// F11 (tests): secrets written into a fresh vault at launch, so a test needs no panel to have one.
+    @Test func vaultSeedForTests() {
+        let settings = LaunchSettings(
+            arguments: [LaunchSettings.vaultSeedKey: "/tmp/seed.json"], home: home, defaultStateDirectory: defaultState)
+
+        #expect(settings.vaultSeed == URL(filePath: "/tmp/seed.json"))
+    }
+
+    @Test(arguments: [("yes", true), ("no", false), ("maybe", nil)] as [(String, Bool?)])
+    func vaultAuthorizeAnswer(text: String, expected: Bool?) {
+        let settings = LaunchSettings(
+            arguments: [LaunchSettings.vaultAuthorizeKey: text], home: home, defaultStateDirectory: defaultState)
+
+        #expect(settings.vaultAuthorization == expected)
+    }
+
     @Test func configPathArgumentIsHonoured() {
         let settings = LaunchSettings(
             arguments: ["SmaltiConfigPath": "/tmp/test.toml"], home: home, defaultStateDirectory: defaultState)
