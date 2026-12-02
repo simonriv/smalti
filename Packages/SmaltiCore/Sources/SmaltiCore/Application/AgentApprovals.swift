@@ -153,14 +153,17 @@ public final class AgentApprovals {
             onChange?(.rememberedUnavailable(pane: request.pane, error))
             return enqueue(request, subject)
         }
-        allow(request)
+        // Final review: held for a review instead, it was not allowed by the rule (yet).
+        guard !allow(request) else { return }
         onChange?(.allowedByRule(pane: request.pane, project: project))
     }
 
-    /// F10: an allowed call first goes to `followUp`, which may hold it for a review.
-    private func allow(_ request: GuardRequest) {
-        if followUp?.takes(request) == true { return }
+    /// F10: an allowed call first goes to `followUp`, which may hold it for a review. True when it was held.
+    @discardableResult
+    private func allow(_ request: GuardRequest) -> Bool {
+        if followUp?.takes(request) == true { return true }
         request.reply(.allow)
+        return false
     }
 
     private func blockedLocally(_ request: GuardRequest, _ denial: GuardDenial) {

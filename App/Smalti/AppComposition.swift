@@ -79,6 +79,7 @@ final class AppComposition {
     private var reviews: IntegrationReviews?
     private var reviewCoordinator: ReviewCoordinator?
     private var reviewTimer: Timer?
+    private var reviewDrafts: FileReviewDrafts?
     /// A1 (tests): `-SmaltiDelegateAfterSeconds`, which wins over `[guards] delegate_after_seconds`.
     private var delegateAfterOverride: Int?
     private var screenLock: ScreenLockObserver?
@@ -1241,12 +1242,19 @@ final class AppComposition {
         approvals.remembered = remembered
         approvals.onChange = { [weak self] change in self?.approvalChanged(change) }
         self.approvals = approvals
+        let drafts = FileReviewDrafts(directory: state.appending(path: "reviews"))
+        reviewDrafts = drafts
         let reviews = IntegrationReviews(
-            changes: GitReviewChanges(), drafts: FileReviewDrafts(directory: state.appending(path: "reviews")),
+            changes: GitReviewChanges(), drafts: drafts,
             context: .init(texts: .current, home: home, timeout: startup.settings.approvalTimeout))
         reviews.settings = startup.initial.config.review
         reviews.onChange = { [weak self] change in self?.reviewChanged(change) }
         reviews.isAgentWaiting = { [weak self] pane in self?.isAgentWaiting(pane) ?? false }
+        reviews.sessionOf = { [weak self] pane in
+            self?.composition(containing: pane)?.controller.set.workspaces.lazy.compactMap { workspace in
+                workspace.panes.first { $0.id == pane }?.agent?.sessionID
+            }.first
+        }
         approvals.followUp = reviews
         self.reviews = reviews
         watchScreenLock(lockedAtLaunch: startup.settings.isScreenLockedAtLaunch)
@@ -1273,10 +1281,11 @@ final class AppComposition {
             findNvim: { await ReviewLaunch.supportedNvim(explicit: explicit, path: path) }, cli: cli,
             socketDirectory: Self.editorSocketDirectory(startup.settings),
             reviewsDirectory: startup.settings.stateDirectory.appending(path: "reviews"),
+            draftPath: { [weak self] id in self?.reviewDrafts?.draftPath(for: id) ?? "" },
             colors: { [weak self] in ReviewManifest.Colors.from(self?.controller?.theme ?? startup.theme) })
         let coordinator = ReviewCoordinator(
-            reviews: reviews, settings: settings, typing: engine,
-            host: { [weak self] pane in self?.composition(containing: pane)?.controller })
+            reviews: reviews, settings: settings,
+            ports: .init(typing: engine, host: { [weak self] pane in self?.composition(containing: pane)?.controller }))
         coordinator.onEditorKnown = { [weak self] in self?.compositions.forEach { $0.controller.refresh() } }
         reviewCoordinator = coordinator
     }
@@ -1296,7 +1305,9 @@ final class AppComposition {
             }
             return workspace.map {
                 ReviewEntry(
-                    review: review, workspace: $0, isEditorOpen: reviewCoordinator?.editor(of: review.id) != nil)
+                    review: review, workspace: $0,
+                    canReopen: reviewCoordinator?.editor(of: review.id) == nil && review.changeSet != nil
+                        && reviewCoordinator?.hasEditor == true)
             }
         }
     }

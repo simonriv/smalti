@@ -24,7 +24,15 @@ final class ReviewCoordinator {
         let cli: URL
         let socketDirectory: String
         let reviewsDirectory: URL
+        /// The draft Neovim writes, where `ReviewDrafts` reads it (one source for the path).
+        let draftPath: (UUID) -> String
         let colors: () -> ReviewManifest.Colors
+    }
+
+    /// What the coordinator acts through: typing into a pane, and the window holding a pane.
+    struct Ports {
+        let typing: any PaneTyping
+        let host: (PaneID) -> ReviewHost?
     }
 
     private let reviews: IntegrationReviews
@@ -39,14 +47,11 @@ final class ReviewCoordinator {
     /// Called when whether a Neovim exists becomes known: the cards repaint.
     var onEditorKnown: (() -> Void)?
 
-    init(
-        reviews: IntegrationReviews, settings: Settings, typing: any PaneTyping,
-        host: @escaping (PaneID) -> ReviewHost?
-    ) {
+    init(reviews: IntegrationReviews, settings: Settings, ports: Ports) {
         self.reviews = reviews
         self.settings = settings
-        self.typing = typing
-        self.host = host
+        typing = ports.typing
+        host = ports.host
     }
 
     /// False only once a lookup found no Neovim: the card then says how to decide without one.
@@ -104,9 +109,9 @@ final class ReviewCoordinator {
             .path(percentEncoded: false)
         let manifest = ReviewManifest(
             id: review.id, changeSet: set,
-            draft: settings.reviewsDirectory.appending(path: "\(review.id.uuidString).json").path(
-                percentEncoded: false),
-            cli: settings.cli.path(percentEncoded: false), texts: .current, colors: settings.colors())
+            setup: .init(
+                draft: settings.draftPath(review.id), cli: settings.cli.path(percentEncoded: false), texts: .current,
+                colors: settings.colors()))
         do {
             try ReviewLaunch.write(manifest, to: manifestPath)
             let socket = try EditorSocketPath.make(directory: settings.socketDirectory, pane: PaneID())

@@ -67,9 +67,9 @@ public enum CommandCatalog {
                     "branch": $0.headBranch, "base": $0.baseBranch, "files": texts.files($0.files.count),
                 ])
             } ?? review.problem ?? ""
-        // Review 2: an open review pane is not reopened.
+        // Review 2 and final review: only offered when it can open (pane closed, a change to show, a Neovim).
         let reopen: [(CommandID, TextTemplate)] =
-            entry.isEditorOpen ? [] : [(.reviewReopen(id: review.id), texts.paletteReopen)]
+            entry.canReopen ? [(.reviewReopen(id: review.id), texts.paletteReopen)] : []
         let entries: [(CommandID, TextTemplate)] =
             [
                 (.reviewApprove(id: review.id), texts.paletteApprove),
@@ -404,13 +404,13 @@ public struct ApprovalEntry: Equatable, Sendable {
 public struct ReviewEntry: Equatable, Sendable {
     public let review: PendingReview
     public let workspace: String
-    /// Its Neovim review pane is open: ⌘K does not offer to reopen it.
-    public let isEditorOpen: Bool
+    /// ⌘K offers to reopen it: its pane is closed, git told what changed and a Neovim can show it.
+    public let canReopen: Bool
 
-    public init(review: PendingReview, workspace: String, isEditorOpen: Bool) {
+    public init(review: PendingReview, workspace: String, canReopen: Bool) {
         self.review = review
         self.workspace = workspace
-        self.isEditorOpen = isEditorOpen
+        self.canReopen = canReopen
     }
 }
 

@@ -48,7 +48,23 @@ public struct ReviewManifest: Codable, Equatable, Sendable {
     public let strings: Strings
     public let colors: Colors
 
-    public init(id: UUID, changeSet: ReviewChangeSet, draft: String, cli: String, texts: ReviewTexts, colors: Colors) {
+    /// Where the draft goes, the CLI that tells the app, the words and the colors.
+    public struct Setup: Sendable {
+        public let draft: String
+        public let cli: String
+        public let texts: ReviewTexts
+        public let colors: Colors
+
+        public init(draft: String, cli: String, texts: ReviewTexts, colors: Colors) {
+            self.draft = draft
+            self.cli = cli
+            self.texts = texts
+            self.colors = colors
+        }
+    }
+
+    public init(id: UUID, changeSet: ReviewChangeSet, setup: Setup) {
+        let (draft, cli, texts, colors) = (setup.draft, setup.cli, setup.texts, setup.colors)
         self.id = id.uuidString
         root = changeSet.root
         base = changeSet.baseRevision

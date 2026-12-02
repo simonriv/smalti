@@ -640,6 +640,39 @@ struct IntegrationReviewsTests {
         #expect(drafts.removed.isEmpty)
     }
 
+    // MARK: - Final review
+
+    /// I1: a late outcome belongs to the Claude session that asked; another agent in the same pane never gets it.
+    @Test func lateOutcomeWaitsForTheSessionThatAsked() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        var session = "s1"
+        reviews.sessionOf = { _ in session }
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        reviews.expire(now: t0.addingTimeInterval(600))
+        reviews.approve(id)
+        session = "s2"
+
+        reviews.agentWaiting(in: pane)
+        let deliveredToOther = log.items.contains { if case .deliver = $0 { true } else { false } }
+        session = "s1"
+        reviews.agentWaiting(in: pane)
+
+        #expect(!deliveredToOther)
+        #expect(log.items.contains { if case .problem = $0 { true } else { false } })
+        #expect(log.items.filter { if case .deliver = $0 { true } else { false } }.count == 1)
+    }
+
+    /// M3: what git could not do reaches the card in the interface's words.
+    @Test func gitFailureIsWordedFromTheCatalog() async {
+        let reviews = reviews()
+        changes.set(.failure(.gitFailed(operation: "merge-base", reason: "exit 128")), for: "/repo")
+
+        await take(request(replies: ReplyLog()), in: reviews)
+
+        #expect(reviews.pending(in: pane)?.problem == "Git no pudo leer el cambio (merge-base: exit 128).")
+    }
+
     // MARK: - Things going away
 
     /// Review 2 (M12): Claude cancelling the tool ends its wait, not the user's review: it stays open, its draft
@@ -814,5 +847,49 @@ struct ApprovalsFollowUpTests {
         let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
 
         #expect(!approvals.decidedRecently(in: PaneID(), now: Date()))
+    }
+
+    /// Final review I2: the key right after approving in the agent's pane lands with the focus on Neovim already.
+    @Test func keyGateLooksAtTheReviewsPaneToo() {
+        let replies = ReplyLog()
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+        let held = request("terraform destroy", replies: replies)
+        approvals.receive(held)
+        let now = Date()
+        _ = approvals.approveOldest(in: held.pane, now: now)
+        let review = PendingReview(
+            id: UUID(), pane: held.pane, command: "git push", changeSet: nil, problem: nil, since: now,
+            deadline: now.addingTimeInterval(600), isExpired: false)
+
+        let editor = PaneID()
+
+        #expect(!ReviewKeys(approvals: approvals).mayDecide(review, focused: editor, now: now.addingTimeInterval(0.1)))
+        #expect(ReviewKeys(approvals: approvals).mayDecide(review, focused: editor, now: now.addingTimeInterval(1)))
+    }
+
+    /// Final review M7: a remembered approval held for a review does not say it was allowed by the rule.
+    @Test func heldRememberedCommandDoesNotSayAllowed() throws {
+        let replies = ReplyLog()
+        let taker = Taker()
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+        approvals.followUp = taker
+        var changes: [AgentApprovalChange] = []
+        approvals.onChange = { changes.append($0) }
+        let remembered = RememberedApprovals(store: InMemoryApprovedCommands(), digest: FakeCommandDigest())
+        let command = "terraform destroy && git push"
+        guard
+            case .ask(let subject) = ScreenToolUse.verdict(
+                for: ToolUse(tool: "Bash", command: command, cwd: "/p"),
+                context: GuardContext(settings: .standard, environmentHosts: [], texts: .spanish), home: "/Users/u")
+        else {
+            Issue.record("not asked")
+            return
+        }
+        try remembered.remember(command, subject: subject, project: "/p")
+        approvals.remembered = remembered
+
+        approvals.receive(request(command, replies: replies))
+
+        #expect(!changes.contains { if case .allowedByRule = $0 { true } else { false } })
     }
 }

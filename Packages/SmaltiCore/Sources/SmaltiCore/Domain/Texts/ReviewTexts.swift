@@ -22,6 +22,10 @@ public struct ReviewTexts: Sendable, Equatable {
     public let noEditor: TextTemplate
     public let unreadableDraft: TextTemplate
     public let noBase: TextTemplate
+    /// Final review: what git could not do, in the interface's words.
+    public let gitFailed: TextTemplate
+    /// Final review: a late outcome waits because another agent session runs in the pane.
+    public let otherSession: String
     public let help: String
     /// `?` in Neovim: every key, one per line.
     public let helpDetail: [String]
@@ -71,6 +75,8 @@ public struct ReviewTexts: Sendable, Equatable {
         noEditor: "No hay Neovim 0.10 o posterior: decide con {approve} o {send}.",
         unreadableDraft: "No se pudieron leer los comentarios ({reason}): se rechazó sin ellos.",
         noBase: "No existe ninguna rama base ({branches}).",
+        gitFailed: "Git no pudo leer el cambio ({operation}: {reason}).",
+        otherSession: "La decisión de la revisión espera a la sesión de Claude que la pidió: en este panel corre otra.",
         help:
             "Tab archivo · ]c cambio · c comentar · V rango · x borrar · e editar · S enviar · A aprobar · q cerrar · ? ayuda",
         helpDetail: [
@@ -119,6 +125,9 @@ public struct ReviewTexts: Sendable, Equatable {
         noEditor: "Neovim 0.10 or later is not available: decide with {approve} or {send}.",
         unreadableDraft: "The comments could not be read ({reason}): rejected without them.",
         noBase: "None of the base branches exists ({branches}).",
+        gitFailed: "Git could not read the change ({operation}: {reason}).",
+        otherSession:
+            "The review's decision waits for the Claude session that asked for it: another one runs in this pane.",
         help: "Tab file · ]c change · c comment · V range · x delete · e edit · S send · A approve · q close · ? help",
         helpDetail: [
             "↑ ↓  move the cursor", "Tab ⇧Tab  next and previous file (or click the list)",

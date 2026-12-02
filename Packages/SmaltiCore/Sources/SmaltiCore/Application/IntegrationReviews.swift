@@ -55,6 +55,8 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
     public var onChange: ((ReviewChange) -> Void)?
     /// Whether the agent of a pane is waiting for the user (amber or stopped), so typing into it is safe.
     public var isAgentWaiting: (PaneID) -> Bool = { _ in false }
+    /// The agent session running in a pane (final review): a late outcome goes only to the session that asked.
+    public var sessionOf: (PaneID) -> String? = { _ in nil }
 
     /// The words, the user's home (for commands without a working directory) and the guard's deadline.
     public struct Context: Sendable {
@@ -88,6 +90,14 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         let directory: String
         /// The Neovim pane showing it, the only one whose `smalti review` counts.
         var editor: PaneID?
+        /// The agent session that asked, for a late outcome.
+        let session: String?
+    }
+
+    private struct Delivery {
+        let text: String
+        let session: String?
+        var hasWarned = false
     }
 
     private struct DiffKey: Hashable {
@@ -98,7 +108,7 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
 
     private var entries: [Entry] = []
     private var approved: Set<DiffKey> = []
-    private var deliveries: [PaneID: [String]] = [:]
+    private var deliveries: [PaneID: [Delivery]] = [:]
     private var lookups: [UUID: Task<Void, Never>] = [:]
 
     public init(changes: any ReviewChanges, drafts: any ReviewDrafts, context: Context) {
@@ -133,7 +143,10 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         let review = PendingReview(
             id: request.id, pane: request.pane, command: found.text, changeSet: nil, problem: nil,
             since: request.receivedAt, deadline: request.receivedAt.addingTimeInterval(timeout), isExpired: false)
-        entries.append(Entry(review: review, waiters: [waiter], isReady: false, directory: directory))
+        entries.append(
+            Entry(
+                review: review, waiters: [waiter], isReady: false, directory: directory,
+                session: sessionOf(request.pane)))
         let id = request.id
         lookups[id] = Task { [changes, settings] in
             let result: Result<ReviewChangeSet, ReviewChangesError>
@@ -190,7 +203,7 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         case .failure(.noBaseBranch(let tried)):
             ready(index, changeSet: nil, problem: texts.noBase(["branches": tried.joined(separator: ", ")]))
         case .failure(.gitFailed(let operation, let reason)):
-            ready(index, changeSet: nil, problem: "git \(operation): \(reason)")
+            ready(index, changeSet: nil, problem: texts.gitFailed(["operation": operation, "reason": reason]))
         }
     }
 
@@ -289,7 +302,7 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
     private func decide(_ index: Int, _ decision: GuardDecision, late: String, keepsDraft: Bool = false) {
         let review = entries[index].review
         if review.isExpired {
-            deliveries[review.pane, default: []].append(late)
+            deliveries[review.pane, default: []].append(Delivery(text: late, session: entries[index].session))
             finish(index, with: nil, keepsDraft: keepsDraft)
             if isAgentWaiting(review.pane) { agentWaiting(in: review.pane) }
         } else {
@@ -327,9 +340,22 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         entries.filter { $0.isReady && !$0.review.isExpired }.map(\.review.deadline).min()
     }
 
+    /// Types the pane's late outcomes, only into the session that asked; for another session they stay, and the
+    /// user is told once.
     public func agentWaiting(in pane: PaneID) {
-        guard let texts = deliveries.removeValue(forKey: pane) else { return }
-        for text in texts { onChange?(.deliver(text: text, pane: pane)) }
+        guard var queued = deliveries.removeValue(forKey: pane) else { return }
+        let current = sessionOf(pane)
+        for index in queued.indices where queued[index].session != nil && queued[index].session != current {
+            guard !queued[index].hasWarned else { continue }
+            queued[index].hasWarned = true
+            onChange?(.problem(pane: pane, message: texts.otherSession))
+        }
+        let (now, later) = (
+            queued.filter { $0.session == nil || $0.session == current },
+            queued.filter { $0.session != nil && $0.session != current }
+        )
+        if !later.isEmpty { deliveries[pane] = later }
+        for delivery in now { onChange?(.deliver(text: delivery.text, pane: pane)) }
     }
 
     /// The hook went away (Claude cancelled the tool); with nobody left waiting, the review closes.

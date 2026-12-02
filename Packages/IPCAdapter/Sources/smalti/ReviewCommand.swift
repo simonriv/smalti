@@ -2,7 +2,9 @@ import Foundation
 import SmaltiIPCProtocol
 
 /// `smalti review <submit|approve|close> --id <uuid>` (spec F10): Neovim's review script tells the app what the
-/// user decided. Exits 0 when the app took it, 1 when it refused or could not be reached, 64 on bad arguments.
+/// user decided. Exits 0 when the app received it (it checks the pane and the review afterwards; a decision it
+/// ignores leaves the review open, and its pane closing counts as «closed»), 1 when it refused the request or could
+/// not be reached, 64 on bad arguments.
 enum ReviewCommand {
     static let actions: Set<String> = ["submit", "approve", "close"]
     static let answerTimeout: Duration = .seconds(2)

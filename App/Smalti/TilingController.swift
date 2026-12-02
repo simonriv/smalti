@@ -210,8 +210,9 @@ final class TilingController {
     private func decideOldest(approve: Bool) {
         guard let approvals = deps.agents.guards?.approvals, let pane = set.active.focusedPane else { return }
         if approvals.pending(in: pane).isEmpty, let review = deps.agents.guards?.reviewOf(pane) {
-            // Review 2: a key right after one decided an approval is not for the review the card now shows.
-            guard !approvals.decidedRecently(in: pane, now: Date()) else { return }
+            // Review 2 and final review: a key right after one decided an approval (here or in the review's agent
+            // pane) is not for the review the card now shows.
+            guard ReviewKeys(approvals: approvals).mayDecide(review, focused: pane, now: Date()) else { return }
             return decide(approve ? .approve(review.id) : .submit(review.id))
         }
         let now = Date()

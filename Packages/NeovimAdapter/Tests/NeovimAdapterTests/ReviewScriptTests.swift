@@ -93,11 +93,12 @@ struct ReviewScriptTests {
             root: repo.root, headBranch: "feature/x", baseBranch: "main", baseRevision: repo.base,
             headRevision: repo.head, files: repo.files, uncommittedCount: 0)
         let manifest = ReviewManifest(
-            id: id, changeSet: changeSet, draft: folder.appending(path: "draft.json").path, cli: cli,
-            texts: .spanish,
-            colors: ReviewManifest.Colors(
-                accent: "#7AA2F7", added: "#1E3A2A", deleted: "#3A1E24", changed: "#2A2F45", text: "#E6E6E6",
-                muted: "#8A8F98"))
+            id: id, changeSet: changeSet,
+            setup: .init(
+                draft: folder.appending(path: "draft.json").path, cli: cli, texts: .spanish,
+                colors: ReviewManifest.Colors(
+                    accent: "#7AA2F7", added: "#1E3A2A", deleted: "#3A1E24", changed: "#2A2F45", text: "#E6E6E6",
+                    muted: "#8A8F98")))
         let manifestPath = folder.appending(path: "manifest.json").path
         try ReviewLaunch.write(manifest, to: manifestPath)
         let nvim = try TestNeovim(
@@ -423,10 +424,11 @@ struct ReviewScriptSubmoduleTests {
             changeSet: ReviewChangeSet(
                 root: root, headBranch: "feature/x", baseBranch: "main", baseRevision: base, headRevision: head,
                 files: [ChangedFile(path: "sub", status: .modified)], uncommittedCount: 0),
-            draft: folder.appending(path: "draft.json").path, cli: "/usr/bin/true", texts: .spanish,
-            colors: ReviewManifest.Colors(
-                accent: "#7AA2F7", added: "#1E3A2A", deleted: "#3A1E24", changed: "#2A2F45", text: "#E6E6E6",
-                muted: "#8A8F98"))
+            setup: .init(
+                draft: folder.appending(path: "draft.json").path, cli: "/usr/bin/true", texts: .spanish,
+                colors: ReviewManifest.Colors(
+                    accent: "#7AA2F7", added: "#1E3A2A", deleted: "#3A1E24", changed: "#2A2F45", text: "#E6E6E6",
+                    muted: "#8A8F98")))
         let manifestPath = folder.appending(path: "manifest.json").path
         try ReviewLaunch.write(manifest, to: manifestPath)
         let nvim = try TestNeovim(
@@ -487,9 +489,11 @@ struct ReviewLaunchTests {
             files: [ChangedFile(path: "a", status: .modified)], uncommittedCount: 2)
 
         let manifest = ReviewManifest(
-            id: UUID(), changeSet: set, draft: "/d.json", cli: "/smalti", texts: .spanish,
-            colors: ReviewManifest.Colors(
-                accent: "#1", added: "#2", deleted: "#3", changed: "#4", text: "#5", muted: "#6"))
+            id: UUID(), changeSet: set,
+            setup: .init(
+                draft: "/d.json", cli: "/smalti", texts: .spanish,
+                colors: ReviewManifest.Colors(
+                    accent: "#1", added: "#2", deleted: "#3", changed: "#4", text: "#5", muted: "#6")))
 
         #expect(manifest.strings.help == ReviewTexts.spanish.help)
         #expect(manifest.strings.helpDetail == ReviewTexts.spanish.helpDetail)

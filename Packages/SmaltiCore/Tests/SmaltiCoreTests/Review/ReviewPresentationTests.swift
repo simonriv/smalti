@@ -184,7 +184,7 @@ struct ReviewPresentationTests {
 
     @Test func reviewCommandsAreNeverCurrent() {
         var state = CatalogState(workspaces: agentSet(), integrations: [:])
-        state.pendingReviews = [ReviewEntry(review: review(in: PaneID()), workspace: "rizaria", isEditorOpen: false)]
+        state.pendingReviews = [ReviewEntry(review: review(in: PaneID()), workspace: "rizaria", canReopen: true)]
 
         let reviews = CommandCatalog.commands(for: state, keymap: .standard, layouts: .standard, texts: .spanish)
             .filter { $0.id.review != nil }
@@ -195,7 +195,7 @@ struct ReviewPresentationTests {
 
     @Test func paletteDoesNotReopenAnOpenReview() {
         var state = CatalogState(workspaces: agentSet(), integrations: [:])
-        state.pendingReviews = [ReviewEntry(review: review(in: PaneID()), workspace: "rizaria", isEditorOpen: true)]
+        state.pendingReviews = [ReviewEntry(review: review(in: PaneID()), workspace: "rizaria", canReopen: false)]
 
         let titles = CommandCatalog.commands(for: state, keymap: .standard, layouts: .standard, texts: .spanish)
             .map(\.title)
@@ -207,7 +207,7 @@ struct ReviewPresentationTests {
     @Test func paletteListsThreeCommandsPerReview() {
         let pending = review(in: PaneID())
         var state = CatalogState(workspaces: agentSet(), integrations: [:])
-        state.pendingReviews = [ReviewEntry(review: pending, workspace: "rizaria", isEditorOpen: false)]
+        state.pendingReviews = [ReviewEntry(review: pending, workspace: "rizaria", canReopen: true)]
 
         let titles = CommandCatalog.commands(
             for: state, keymap: .standard, layouts: .standard, texts: .spanish
