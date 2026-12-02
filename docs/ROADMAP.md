@@ -21,7 +21,7 @@ El orden es el del documento. Las dependencias técnicas reales son menos estric
 ## Convenciones del roadmap
 
 - **Criterio de cierre**: se verifica con una prueba o con una medición concreta, no con una impresión. Sin pruebas físicas ni de uso real hasta que la app esté terminada (decidido por Simón, 2026-11-22): todo criterio de fase se comprueba con pruebas automáticas, mediciones o capturas.
-- **Spec**: cada fase tiene `docs/specs/F<n>-<slug>.md` antes de escribir código. Hoy existen F0, F1, F2, F3, F4, F4.5, F5, F5.5, F5.6, F6, F7, F7.5, F7.6, F7.7, F8, F8.5, F9 y F10.
+- **Spec**: cada fase tiene `docs/specs/F<n>-<slug>.md` antes de escribir código. Hoy existen F0, F1, F2, F3, F4, F4.5, F5, F5.5, F5.6, F6, F7, F7.5, F7.6, F7.7, F8, F8.5, F9, F10 y F11.
 - Las Decisiones de `PROJECT.md` están cerradas. Una fase no las reabre sin pasar antes por ese documento.
 
 ---
@@ -231,10 +231,10 @@ El orden es el del documento. Las dependencias técnicas reales son menos estric
 
 ## F11 · Baúl de secretos
 
-- **Objetivo:** que los secretos de cada proyecto vivan en el Keychain y no en `.env` que un agente pueda leer.
-- **Entregables:** baúl en el Keychain de macOS con Touch ID, por workspace y entorno; migrar un `.env` a referencias; inyectar las variables en los procesos que se lancen con el comando de Smalti para ello (no en todo el shell: Smalti no sabe de antemano si en un panel correrá un agente); enmascarar los valores conocidos en el scrollback guardado en disco, en el Observatorio y en el timeline; auditoría de qué proceso usó qué secreto, sin guardar valores.
-- **Fuera:** enmascarar en la pantalla (libghostty es dueño del render y del PTY: exigiría cambiar esa Decisión) y el proxy HTTPS de valores de relleno.
-- **Criterio de cierre:** por definir en su spec; como mínimo, tras migrar un `.env` de prueba no queda ningún valor en disco, y ningún valor del baúl aparece en el scrollback guardado ni en los registros.
+- **Objetivo:** que ningún valor secreto de un proyecto viva en disco en claro, y que personas y agentes sigan lanzando los procesos que los necesitan sin ver el valor.
+- **Entregables:** baúl cifrado con una llave de la Secure Enclave y Touch ID (no el Keychain: con firma ad hoc el Keychain moderno da `-34018`), por proyecto (repo principal, worktrees incluidos) y entorno; migrar un `.env` a referencias `smalti://<entorno>/<NOMBRE>`; `smalti run` inyecta los valores solo en el proceso que lanza y **filtra su salida** (PTY propia: el valor vuelve a salir como su referencia, para la pantalla y para el agente); la app solo entrega valores al `smalti` de su bundle; enmascarar los valores conocidos en el scrollback guardado, el Observatorio, el timeline y los registros; auditoría sin valores; copia de recuperación con frase. Spec: `docs/specs/F11-baul.md`.
+- **Fuera:** enmascarar en el render lo que no sale de `smalti run` (libghostty es dueño del render y del PTY del panel), el agente comprometido que ataca a Smalti a propósito y el proxy HTTPS de valores de relleno.
+- **Criterio de cierre:** el de la spec; como mínimo, tras migrar un `.env` de prueba no queda ningún valor en disco, y ningún valor del baúl aparece en el scrollback guardado ni en los registros.
 - **Dependencias:** F7.5 (bloqueo de lectura) y F9 (timeline, para enmascararlo).
 
 ## Al terminar todas las fases
@@ -256,7 +256,7 @@ Evaluación de `smalti-diferenciacion.md` (Simón, 2026-11-25), contra lo ya con
 | Notificaciones, restauración, temas, prompt, autocompletado | Ya están (F2, F4, F5, F6) | — |
 | Seguro para bases de datos, etapa 1 (guardia de comandos) | Entra, primero: mayor valor por esfuerzo | F7.5 |
 | Bloqueo de lectura de `.env` | Entra con la guardia | F7.5 |
-| Baúl de secretos, etapa 1 | Entra sin el enmascarado en pantalla | F11 |
+| Baúl de secretos, etapa 1 | Entra sin el enmascarado en el render; la salida de `smalti run` sí se filtra (Simón, 2026-12-02) | F11 |
 | Enmascarado de secretos en el render | Fuera: libghostty es dueño del PTY y del render (Decisión «Procesos al reabrir») | — |
 | Proxy HTTPS de valores de relleno (etapa 2 del baúl) | Fuera: intercepta TLS con un certificado de confianza propio y depende de un proceso largo como `smaltid`, ya descartado | — |
 | Proxy SQL con `libpg_query` (etapa 2) | Fuera por ahora: alto esfuerzo, no cubre PostgREST ni el MCP de Supabase, y la guardia de comandos cubre los incidentes reales | — |
