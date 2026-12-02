@@ -33,6 +33,15 @@ struct MigrateEnvFileTests {
         #expect(!preview.isInGitHistory)
     }
 
+    /// Mutation (review 1): only a value that expands another variable stays as an expansion.
+    @Test func previewListsOnlyExpansions() async throws {
+        files.files[path] = Array("TOKEN=tok_123456\nURL=\"https://${HOST}/x\"\nREF=smalti://default/REF\n".utf8)
+
+        let preview = try await subject().preview(file: path, project: project)
+
+        #expect(preview.expansions.map(\.raw) == ["URL"])
+    }
+
     @Test func previewFlagsGitHistory() async throws {
         files.files[path] = Array(original.utf8)
         files.inGitHistory = [path]

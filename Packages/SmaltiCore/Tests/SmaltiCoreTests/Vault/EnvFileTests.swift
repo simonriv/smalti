@@ -23,6 +23,11 @@ struct EnvFileTests {
         #expect(file(text).replacingValues([:]) == Array(text.utf8))
     }
 
+    /// Mutation (review 1).
+    @Test func exportWithATab() { #expect(value("export\tK=abc\n") == "abc") }
+
+    @Test func anUnclosedQuoteDoesNotHideTheNextLines() { #expect(value("A=\"open\nK=abc\n") == "abc") }
+
     @Test func plainAssignment() { #expect(value("K=abc\n") == "abc") }
 
     @Test func exportPrefix() { #expect(value("export K=abc\n") == "abc") }

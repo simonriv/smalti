@@ -162,6 +162,38 @@ struct VaultSessionTests {
         #expect(key.unwrapCount == 1)
     }
 
+    /// Mutation (review 1).
+    @Test func closingForgetsTheExpiry() async throws {
+        let subject = session { now }
+        try await seeded(subject)
+
+        subject.close()
+
+        #expect(subject.expiresAt == nil)
+    }
+
+    @Test func newSettingsKeepAnOpenVaultOpen() async throws {
+        let subject = session { now }
+        try await seeded(subject)
+
+        subject.update(VaultSettings(isEnabled: true, unlockMinutes: 20))
+
+        #expect(subject.isOpen)
+    }
+
+    @Test func aCancelledTouchIDCanBeRetried() async throws {
+        let subject = session { Date() }
+        try await seeded(subject)
+        subject.close()
+        key.shouldCancel = true
+        _ = try? await subject.read(reason: "r")
+        key.shouldCancel = false
+
+        _ = try await subject.read(reason: "r")
+
+        #expect(key.unwrapCount == 2)
+    }
+
     @Test func expiryIsReportedForTheAppTimer() async throws {
         let subject = session { now }
         try await seeded(subject)

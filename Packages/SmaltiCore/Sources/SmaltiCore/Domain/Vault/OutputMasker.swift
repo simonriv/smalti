@@ -48,10 +48,8 @@ public struct OutputMasker: Sendable {
 
     /// The output ended: everything held goes out, replaced where it completes a pattern.
     public mutating func finish() -> [UInt8] {
-        let out = drain(isFinal: true)
-        buffer = []
-        echo = 0
-        return out
+        // A final drain decides every byte, so it leaves no buffer and no echo.
+        drain(isFinal: true)
     }
 
     /// Emits what is decided. A position inside the echo was already shown: nothing is emitted for it, but a match

@@ -106,17 +106,14 @@ public final class VaultSession {
             task = Task { try await key.unwrap(wrapped, reason: reason) }
             pending = task
         }
-        let unwrapped: [UInt8]
-        do {
-            unwrapped = try await task.value
-        } catch let error as VaultError {
-            pending = nil
-            throw error
-        } catch {
-            pending = nil
-            throw .unreadable(operation: "unwrap vault key", cause: String(describing: error))
-        }
+        let result = await task.result
         pending = nil
+        let unwrapped: [UInt8]
+        switch result {
+        case .success(let key): unwrapped = key
+        case .failure(let error as VaultError): throw error
+        case .failure(let error): throw .unreadable(operation: "unwrap vault key", cause: String(describing: error))
+        }
         guard !isScreenLocked else { throw .screenLocked }
         keep(unwrapped)
         return unwrapped

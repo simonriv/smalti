@@ -29,6 +29,18 @@ struct ManageSecretsTests {
         #expect(rows.first?.changedAt == Date(timeIntervalSince1970: 9))
     }
 
+    /// Mutation (review 1): rows come by environment, then name.
+    @Test func listIsSortedByEnvironmentThenName() async throws {
+        let (manage, _) = subject()
+        for text in ["smalti://prod/B", "smalti://default/Z", "smalti://prod/A", "smalti://default/C"] {
+            try await manage.set("value-123456", for: SecretReference(parsing: text)!, in: project, reason: "r")
+        }
+
+        let rows = try await manage.list(project, reason: "r").map(\.reference.text)
+
+        #expect(rows == ["smalti://default/C", "smalti://default/Z", "smalti://prod/A", "smalti://prod/B"])
+    }
+
     @Test func shortValueIsNotMaskable() async throws {
         let (manage, _) = subject()
 

@@ -63,12 +63,8 @@ private struct EnvScanner {
     mutating func entries() -> [EnvFile.Entry] {
         var found: [EnvFile.Entry] = []
         while index < bytes.count {
-            let lineStart = index
-            if let entry = assignment() {
-                found.append(entry)
-            } else {
-                index = lineStart
-            }
+            // A line that is not an assignment fails before its value, so it never reads past its own end.
+            if let entry = assignment() { found.append(entry) }
             skipToNextLine()
         }
         return found
