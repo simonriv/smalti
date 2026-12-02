@@ -136,7 +136,7 @@ public final class InMemoryEnvFiles: EnvFiles {
         writeCount += 1
     }
 
-    public func isInGitHistory(_ path: String) -> Bool { inGitHistory.contains(path) }
+    public func isInGitHistory(_ path: String) async -> Bool { inGitHistory.contains(path) }
 }
 
 /// `RecoveryCipher` that "seals" with the passphrase as a prefix: enough to test the merge and the wrong passphrase.

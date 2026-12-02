@@ -29,7 +29,7 @@ public protocol EnvFiles: AnyObject {
     func read(_ path: String) throws(VaultError) -> [UInt8]
     func write(_ bytes: [UInt8], to path: String) throws(VaultError)
     /// Whether git ever committed this path (its values would still be in `.git`).
-    func isInGitHistory(_ path: String) -> Bool
+    func isInGitHistory(_ path: String) async -> Bool
 }
 
 /// Port (F11): the recovery copy's encryption with a passphrase the user chooses.

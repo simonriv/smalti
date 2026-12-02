@@ -22,10 +22,10 @@ struct MigrateEnvFileTests {
 
     private func names(_ raw: [String]) -> Set<SecretName> { Set(raw.compactMap(SecretName.init)) }
 
-    @Test func previewNamesWithoutValues() throws {
+    @Test func previewNamesWithoutValues() async throws {
         files.files[path] = Array(original.utf8)
 
-        let preview = try subject().preview(file: path, project: project)
+        let preview = try await subject().preview(file: path, project: project)
 
         #expect(preview.names.map(\.raw) == ["DATABASE_URL", "PORT", "TOKEN"])
         #expect(preview.environment.raw == "production")
@@ -33,23 +33,25 @@ struct MigrateEnvFileTests {
         #expect(!preview.isInGitHistory)
     }
 
-    @Test func previewFlagsGitHistory() throws {
+    @Test func previewFlagsGitHistory() async throws {
         files.files[path] = Array(original.utf8)
         files.inGitHistory = [path]
 
-        #expect(try subject().preview(file: path, project: project).isInGitHistory)
+        #expect(try await subject().preview(file: path, project: project).isInGitHistory)
     }
 
-    @Test func previewOfATemplateIsRefused() {
+    @Test func previewOfATemplateIsRefused() async {
         files.files["/r/app/.env.example"] = Array("A=x\n".utf8)
 
-        #expect(throws: VaultError.self) { try subject().preview(file: "/r/app/.env.example", project: project) }
+        await #expect(throws: VaultError.self) {
+            try await subject().preview(file: "/r/app/.env.example", project: project)
+        }
     }
 
     @Test func migrationStoresAndRewrites() async throws {
         files.files[path] = Array(original.utf8)
         let migrate = subject()
-        let preview = try migrate.preview(file: path, project: project)
+        let preview = try await migrate.preview(file: path, project: project)
 
         let count = try await migrate.run(preview, excluding: names(["PORT"]), environment: nil, reason: "r")
 
@@ -65,7 +67,7 @@ struct MigrateEnvFileTests {
         files.files[path] = Array(original.utf8)
         files.failNextWrite = true
         let migrate = subject()
-        let preview = try migrate.preview(file: path, project: project)
+        let preview = try await migrate.preview(file: path, project: project)
 
         await #expect(throws: VaultError.self) {
             try await migrate.run(preview, excluding: [], environment: nil, reason: "r")
@@ -78,7 +80,7 @@ struct MigrateEnvFileTests {
         files.files[path] = Array(original.utf8)
         store.failNextWrite = true
         let migrate = subject()
-        let preview = try migrate.preview(file: path, project: project)
+        let preview = try await migrate.preview(file: path, project: project)
 
         await #expect(throws: VaultError.self) {
             try await migrate.run(preview, excluding: [], environment: nil, reason: "r")
@@ -95,7 +97,7 @@ struct MigrateEnvFileTests {
         key.shouldCancel = true
         files.files[path] = Array(original.utf8)
         let migrate = MigrateEnvFile(session: session, files: files, now: { Date() })
-        let preview = try migrate.preview(file: path, project: project)
+        let preview = try await migrate.preview(file: path, project: project)
 
         await #expect(throws: VaultError.cancelled) {
             try await migrate.run(preview, excluding: [], environment: nil, reason: "r")
@@ -107,7 +109,7 @@ struct MigrateEnvFileTests {
     @Test func fileChangedSincePreviewIsRefused() async throws {
         files.files[path] = Array(original.utf8)
         let migrate = subject()
-        let preview = try migrate.preview(file: path, project: project)
+        let preview = try await migrate.preview(file: path, project: project)
         files.files[path] = Array((original + "NEW=added-later\n").utf8)
 
         await #expect(throws: VaultError.self) {
@@ -120,7 +122,7 @@ struct MigrateEnvFileTests {
     @Test func valueLeftInACommentStopsBeforeAnything() async throws {
         files.files[path] = Array("# was tok_123456\nTOKEN=tok_123456\n".utf8)
         let migrate = subject()
-        let preview = try migrate.preview(file: path, project: project)
+        let preview = try await migrate.preview(file: path, project: project)
 
         await #expect(throws: VaultError.valuesStillInFile(["TOKEN"])) {
             try await migrate.run(preview, excluding: [], environment: nil, reason: "r")
@@ -133,7 +135,7 @@ struct MigrateEnvFileTests {
     @Test func chosenEnvironmentIsUsed() async throws {
         files.files[path] = Array("A=value-1\n".utf8)
         let migrate = subject()
-        let preview = try migrate.preview(file: path, project: project)
+        let preview = try await migrate.preview(file: path, project: project)
 
         _ = try await migrate.run(preview, excluding: [], environment: VaultEnvironment("qa"), reason: "r")
 

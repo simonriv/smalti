@@ -30,7 +30,7 @@ public final class MigrateEnvFile {
         self.now = now
     }
 
-    public func preview(file path: String, project: ProjectKey) throws(VaultError) -> MigrationPreview {
+    public func preview(file path: String, project: ProjectKey) async throws(VaultError) -> MigrationPreview {
         let bytes = try files.read(path)
         let fileName = String(path.split(separator: "/").last ?? "")
         guard let environment = EnvFileKind.environment(forFileNamed: fileName),
@@ -43,7 +43,7 @@ public final class MigrateEnvFile {
             path: path, project: project, environment: environment, names: plan.secrets.keys.sorted(),
             expansions: expansions.sorted(),
             tooShort: plan.secrets.filter { $0.value.utf8.count < SecretVariants.minimumLength }.keys.sorted(),
-            isInGitHistory: files.isInGitHistory(path), bytes: bytes)
+            isInGitHistory: await files.isInGitHistory(path), bytes: bytes)
     }
 
     /// Returns how many secrets moved.
