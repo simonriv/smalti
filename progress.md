@@ -624,4 +624,4 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] Revisión intermedia 2 (5 importantes, 6 menores y 2 huecos de C1/C9, corregidos) + regresión 85/85 + mutación 89,3 %
 #### Bloque 4 · Cierre
 - [x] T15 · Checklist (`docs/specs/F11-checklist.md`), capturas, C6 0,27 ms, GPU en reposo 1,5 %, revisión final (2 críticos, 2 importantes, 7 menores; corregidos los críticos, los importantes y 3 menores), mutación de cierre 100 %
-- [ ] T16 · 0.11.0 (notas en `docs/releases/v0.11.0.md`), PRs, release y despliegue
+- [x] T16 · 0.11.0 (notas en `docs/releases/v0.11.0.md`), PRs #76 y #77, tag `v0.11.0`, release en verde, appcast (smalti-web #25), docs (smalti-web #24: página «Baúl de secretos», `[vault]`, atajos, desinstalar y roadmap) y tap (#10); el diario recibe 0.11.0 (build 1100) por Sparkle en su próxima comprobación
