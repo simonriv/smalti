@@ -31,8 +31,19 @@ struct EditPromptTests {
             ])
         #expect(
             text(edit.preview(.afterErrorWithAgent)) == [
-                "\u{E900} dev/website   \u{E901} main   4.2s   ● claude te espera", "› exit 1 ",
+                "\u{E900} dev/website   \u{E901} main   4.2s   ● claude te espera", "› ",
             ])
+    }
+
+    /// The board's "Después de un error" shows `exit 1` on the right, as zsh does (Simón, 2026-12-01).
+    @Test func exitPreviewIsOnTheRightOnlyAfterAnError() throws {
+        let (edit, _) = make()
+
+        let exit = try #require(edit.exitPreview(.afterErrorWithAgent))
+
+        #expect(exit.text == "exit 1")
+        #expect(exit.color == (try RGBAColor(hex: "#8b919c")))
+        #expect(edit.exitPreview(.normalFolder) == nil)
     }
 
     @Test func previewUsesThemeColors() throws {

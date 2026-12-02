@@ -65,12 +65,14 @@ struct RenderPromptTests {
         #expect(answer?.prompt.values.count == 2)
     }
 
+    /// The exit paints the symbol red; its number goes to the right prompt, not to the line (Simón, 2026-12-01).
     @Test func exitReachesTheSymbol() async {
         let (render, _) = make()
 
         let answer = rendered(await render.handle(context(exit: 2), seq: 1, pane: paneA))
 
-        #expect(answer?.prompt.values.values.contains(" exit 2") == true)
+        #expect(answer?.prompt.full.hasSuffix("%F{#f7768e}%1v%f ") == true)
+        #expect(answer?.prompt.values.values.contains { $0.contains("exit") } == false)
     }
 
     @Test func spontaneousPromptUsesLastContextSeq() async {
@@ -135,24 +137,36 @@ struct RenderPromptTests {
 
         #expect(await render.handle(context(), seq: 1, pane: paneA) == nil)
         // An empty immediate prompt tells zsh to give the user's prompt back; the ghost color still travels.
-        guard case .promptStyle(let prompt, let ghost) = render.styleMessage() else {
+        guard case .promptStyle(let prompt, let ghost, let exit) = render.styleMessage() else {
             Issue.record("no style message")
             return
         }
         #expect(prompt.immediate.isEmpty)
         #expect(prompt.values.isEmpty)
         #expect(ghost == (try? RGBAColor(hex: "#5f6672")))
+        #expect(exit == nil)
     }
 
     @Test func styleMessageCarriesImmediateAndGhost() throws {
         let (render, _) = make()
 
-        guard case .promptStyle(let prompt, let ghost) = render.styleMessage() else {
+        guard case .promptStyle(let prompt, let ghost, _) = render.styleMessage() else {
             Issue.record("no style message")
             return
         }
         #expect(prompt.immediate.contains("%2v"))
         #expect(ghost == (try RGBAColor(hex: "#5f6672")))
+    }
+
+    /// The exit is shown on the right in the theme's secondary color (Simón, 2026-12-01).
+    @Test func styleMessageCarriesTheExitColor() throws {
+        let (render, _) = make()
+
+        guard case .promptStyle(_, _, let exit) = render.styleMessage() else {
+            Issue.record("no style message")
+            return
+        }
+        #expect(exit == (try RGBAColor(hex: "#8b919c")))
     }
 
     @Test func forgottenPaneIsNotNotified() async {
@@ -233,7 +247,7 @@ struct RenderPromptReviewTests {
     }
 
     @Test func styleMessageCarriesOnlyTheSymbol() {
-        guard case .promptStyle(let prompt, _) = make(FakePromptFacts()).styleMessage() else {
+        guard case .promptStyle(let prompt, _, _) = make(FakePromptFacts()).styleMessage() else {
             Issue.record("no style message")
             return
         }

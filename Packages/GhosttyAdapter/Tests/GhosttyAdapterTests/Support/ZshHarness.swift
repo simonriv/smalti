@@ -33,7 +33,7 @@ final class ZshHarness: @unchecked Sendable {
             zle -N _test_dump
             bindkey '^X^D' _test_dump
             bindkey -M viins '^X^D' _test_dump
-            _test_prompt() { print -r -- "$(print -rP -- "$PROMPT")"$'\\x1f'"$PROMPT"$'\\x1f'"${precmd_functions[-2]} ${precmd_functions[-1]}"$'\\x1f'"$BUFFER"$'\\x1f'"$(bindkey '^I')" >| \(dump)-prompt }
+            _test_prompt() { print -r -- "$(print -rP -- "$PROMPT")"$'\\x1f'"$PROMPT"$'\\x1f'"${precmd_functions[-2]} ${precmd_functions[-1]}"$'\\x1f'"$BUFFER"$'\\x1f'"$(bindkey '^I')"$'\\x1f'"$(print -rP -- "$RPROMPT")"$'\\x1f'"$([[ -o transientrprompt ]] && print on || print off)" >| \(dump)-prompt }
             zle -N _test_prompt
             bindkey '^X^P' _test_prompt
             \(zshrc)
@@ -93,6 +93,9 @@ final class ZshHarness: @unchecked Sendable {
         let lastPrecmd: String
         let buffer: String
         let tab: String
+        /// F5 fix: the right prompt as zsh shows it, and whether it leaves the line once the command runs.
+        let right: String
+        let isRightTransient: Bool
     }
 
     func dumpPrompt() -> PromptState? {
@@ -101,11 +104,16 @@ final class ZshHarness: @unchecked Sendable {
         type("\u{18}\u{10}")
         guard let text = try? String(contentsOf: file, encoding: .utf8) else { return nil }
         let parts = text.trimmingCharacters(in: .newlines).components(separatedBy: "\u{1f}")
-        guard parts.count == 5 else { return nil }
-        let shown = parts[0]
-            .replacingOccurrences(of: "\u{1b}\\][^\u{07}]*\u{07}", with: "", options: .regularExpression)
+        guard parts.count == 7 else { return nil }
+        return PromptState(
+            shown: Self.plain(parts[0]), raw: parts[1], lastPrecmd: parts[2], buffer: parts[3], tab: parts[4],
+            right: Self.plain(parts[5]), isRightTransient: parts[6] == "on")
+    }
+
+    /// A prompt as text: OSC sequences and colors removed.
+    private static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{1b}\\][^\u{07}]*\u{07}", with: "", options: .regularExpression)
             .replacingOccurrences(of: "\u{1b}\\[[0-9;]*m", with: "", options: .regularExpression)
-        return PromptState(shown: shown, raw: parts[1], lastPrecmd: parts[2], buffer: parts[3], tab: parts[4])
     }
 
     func dump() -> State? {

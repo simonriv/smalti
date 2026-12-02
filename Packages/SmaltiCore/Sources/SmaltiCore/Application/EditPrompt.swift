@@ -17,6 +17,12 @@ public final class EditPrompt {
         return PromptPreview.lines(draft, context: situation.context(copy), theme: theme)
     }
 
+    /// The situation's right-hand `exit N`, nil when its last command succeeded.
+    public func exitPreview(_ situation: PreviewSituation) -> PreviewRun? {
+        let theme = ThemeCatalog.apply(appearance.document.appearance).theme
+        return PromptPreview.exit(situation.context(copy), theme: theme)
+    }
+
     public func apply() {
         appearance.apply { $0.prompt = draft }
         appearance.saveNow()

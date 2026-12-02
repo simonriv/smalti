@@ -3,11 +3,13 @@
 /// when Smalti answers; it never waits. Text from outside lives in `psvar` slots that the prompt shows with `%Nv`:
 /// zsh inserts it as it is, with no expansion and no option of the user's mattering. Slots: 1 symbol, 2 directory,
 /// 3 duration, 4 onward the full prompt's values. With an empty immediate prompt (`source = "shell"`) the user's own
-/// prompt comes back.
+/// prompt comes back. After a failure, `exit N` is a transient right prompt (`TRANSIENT_RPROMPT`): it is never where
+/// the command is typed and it leaves the line once the command runs (Simón, 2026-12-01).
 enum SmaltiPromptScript {
     static let functions = #"""
                 typeset -g _smalti_prompt_on=0 _smalti_prompt_seq=-1 _smalti_prompt_immediate= _smalti_prompt_started=
                 typeset -g _smalti_prompt_saved=0 _smalti_prompt_user= _smalti_prompt_user_right=
+                typeset -g _smalti_prompt_set_transient=0 _smalti_prompt_exit_color= _smalti_prompt_code=0
                 typeset -g _smalti_dir= _smalti_duration= _smalti_ghost_color= _smalti_prompt_style_values=
                 typeset -gA _smalti_prompt_labels
                 typeset -ga _smalti_prompt_user_psvar
@@ -44,6 +46,16 @@ enum SmaltiPromptScript {
                     done
                 }
 
+                # `exit N` on the right after a failure, in the style's color; the number is the shell's own status, never
+                # outside text. Without a color (an older Smalti) nothing goes on the right.
+                _smalti_prompt_right() {
+                    if [[ -n $_smalti_prompt_exit_color ]] && (( _smalti_prompt_code != 0 )); then
+                        RPROMPT="%F{$_smalti_prompt_exit_color}exit $_smalti_prompt_code%f"
+                    else
+                        RPROMPT=
+                    fi
+                }
+
                 # The style's slots (the symbol) are set again for every prompt: a user's `precmd() { psvar=(…) }` runs
                 # before the hooks and would leave the immediate prompt without its symbol (block 3 review, I4). Ghostty's
                 # saved prompt becomes this one, so its precmd marks the second line too (M2).
@@ -53,7 +65,7 @@ enum SmaltiPromptScript {
                     psvar[2]=$_smalti_dir
                     psvar[3]=$_smalti_duration
                     PROMPT=$1
-                    RPROMPT=
+                    _smalti_prompt_right
                     (( ${+functions[_ghostty_precmd]} )) && typeset -g _ghostty_saved_ps1=$1
                     return 0
                 }
@@ -64,7 +76,7 @@ enum SmaltiPromptScript {
                 _smalti_prompt_mark() {
                     emulate -L zsh
                     PROMPT=$1
-                    RPROMPT=
+                    _smalti_prompt_right
                     (( ${+functions[_ghostty_precmd]} )) || return 0
                     local mark1=$'%{\e]133;A;cl=line\a%}' mark2=$'%{\e]133;P;k=s\a%}' markB=$'%{\e]133;B\a%}'
                     typeset -g _ghostty_saved_ps1=$1
@@ -95,7 +107,7 @@ enum SmaltiPromptScript {
                     _smalti_prompt_saved=0
                 }
 
-                # `promptstyle <immediate> <#ghost> <values>` and `prompt <seq> <label> <immediate> <full> <values>`. A
+                # `promptstyle <immediate> <#ghost> <values> [<#exit>]` and `prompt <seq> <label> <immediate> <full> <values>`. A
                 # `prompt` counts only for the last `context` of this prompt: after a command it is stale.
                 _smalti_prompt_apply() {
                     emulate -L zsh
@@ -105,6 +117,9 @@ enum SmaltiPromptScript {
                         promptstyle)
                             [[ $fields[3] == '#'[[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]] ]] \
                                 && _smalti_ghost_color=$fields[3]
+                            _smalti_prompt_exit_color=
+                            [[ $fields[5] == '#'[[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]][[:xdigit:]] ]] \
+                                && _smalti_prompt_exit_color=$fields[5]
                             _smalti_input_unescape "$fields[2]"
                             if [[ -z $_smalti_input_text ]]; then
                                 _smalti_prompt_restore
@@ -147,6 +162,21 @@ enum SmaltiPromptScript {
                 # earlier is replaced and Ghostty, last, adds its OSC 133 marks to Smalti's prompt.
                 _smalti_prompt_precmd() {
                     _smalti_prompt_context $?
+                    _smalti_prompt_transient
+                }
+
+                # TRANSIENT_RPROMPT while Smalti's prompt is on, and the user's setting back when it is off. Set here, in
+                # the hook, because every `emulate -L zsh` function would undo it on return.
+                _smalti_prompt_transient() {
+                    if (( _smalti_prompt_on )); then
+                        [[ -o transientrprompt ]] && return 0
+                        setopt transient_rprompt
+                        _smalti_prompt_set_transient=1
+                    elif (( _smalti_prompt_set_transient )); then
+                        unsetopt transient_rprompt
+                        _smalti_prompt_set_transient=0
+                    fi
+                    return 0
                 }
 
                 # Paints the immediate prompt and tells Smalti the context; `$1` is the last command's status.
@@ -164,6 +194,7 @@ enum SmaltiPromptScript {
                         ms=${ms%.*}
                     fi
                     _smalti_prompt_started=
+                    _smalti_prompt_code=$code
                     _smalti_prompt_format $ms
                     _smalti_prompt_where
                     (( _smalti_prompt_on )) && _smalti_prompt_show "$_smalti_prompt_immediate"

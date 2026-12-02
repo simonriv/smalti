@@ -1,10 +1,17 @@
 import AppKit
 import SmaltiCore
 
+/// One of the board's situations: its title, the prompt's lines and, after an error, the right-hand `exit N`.
+struct PromptStudioPreview {
+    let title: String
+    let lines: [[PreviewRun]]
+    let exit: PreviewRun?
+}
+
 /// What the studio shows: the draft, its previews in the board's three situations, and whether a Nerd Font exists.
 struct PromptStudioState {
     let draft: PromptConfig
-    let previews: [(title: String, lines: [[PreviewRun]])]
+    let previews: [PromptStudioPreview]
     let moduleList: [ModuleRow]
     let theme: Theme
     let hasNerdFont: Bool
@@ -142,7 +149,7 @@ final class PromptStudioView: NSView {
 
     @objc private func toggledShellPrompt() { onEdit?(.toggleShellPrompt) }
 
-    private func renderPreviews(_ previews: [(title: String, lines: [[PreviewRun]])]) {
+    private func renderPreviews(_ previews: [PromptStudioPreview]) {
         let tokens = theme.promptStudio
         previewStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         for (index, preview) in previews.enumerated() {
@@ -156,14 +163,30 @@ final class PromptStudioView: NSView {
             }
             let label = NSTextField(labelWithString: preview.title)
             paintLabel(label)
-            let text = NSTextField(labelWithAttributedString: PromptRunText.attributed(preview.lines, theme: theme))
-            text.setAccessibilityIdentifier("smalti.studio.preview")
-            let section = NSStackView(views: [label, text])
+            let row = promptRow(preview)
+            let section = NSStackView(views: [label, row])
             section.orientation = .vertical
             section.alignment = .leading
             section.spacing = tokens.previewLabelGap
             previewStack.addArrangedSubview(section)
+            // Full width, so the right-hand `exit N` sits at the preview's right edge.
+            section.widthAnchor.constraint(equalTo: previewStack.widthAnchor).isActive = true
+            row.widthAnchor.constraint(equalTo: section.widthAnchor).isActive = true
         }
+    }
+
+    /// The prompt's lines, with the `exit N` on the right of the last one as zsh shows it (Simón, 2026-12-01).
+    private func promptRow(_ preview: PromptStudioPreview) -> NSView {
+        let text = NSTextField(labelWithAttributedString: PromptRunText.attributed(preview.lines, theme: theme))
+        text.setAccessibilityIdentifier("smalti.studio.preview")
+        guard let exit = preview.exit else { return text }
+        text.setContentHuggingPriority(.required, for: .horizontal)
+        let right = NSTextField(labelWithAttributedString: PromptRunText.attributed([[exit]], theme: theme))
+        right.setAccessibilityIdentifier("smalti.studio.preview.exit")
+        let row = NSStackView(views: [text, NSView(), right])
+        row.orientation = .horizontal
+        row.alignment = .lastBaseline
+        return row
     }
 
     /// The rows are built again on every edit; the focused module keeps the focus (block 5 review, I3).

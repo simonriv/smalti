@@ -65,7 +65,7 @@ struct ZshPromptRendererTests {
         #expect(
             rendered.immediate
                 == "%F{#7aa2f7}\u{E900}%f %F{#7aa2f7}%2v%f%(3V.   .)%F{#8b919c}%3v%f"
-                + "\n%(?.%F{#7aa2f7}.%F{#f7768e})%1v%f%(?.. %F{#8b919c}exit %?%f) ")
+                + "\n%(?.%F{#7aa2f7}.%F{#f7768e})%1v%f ")
     }
 
     @Test func immediateTimeUsesZshClock() {
@@ -75,11 +75,15 @@ struct ZshPromptRendererTests {
         #expect(render(config).immediate.hasPrefix("%F{#8b919c}\u{E906}%f %F{#8b919c}%D{%H:%M}%f\n"))
     }
 
-    @Test func fullWithFailedExitPaintsSymbolRedAndAddsExit() {
+    @Test func fullWithFailedExitPaintsSymbolRedWithoutExitText() {
         let rendered = render(.standard, nodeProject { $0.lastExit = 1 })
 
-        #expect(rendered.full.hasSuffix("\n%F{#f7768e}%1v%f%F{#8b919c}%9v%f "))
-        #expect(rendered.values["9"] == " exit 1")
+        #expect(rendered.full.hasSuffix("\n%F{#f7768e}%1v%f "))
+        #expect(!rendered.values.values.contains { $0.contains("exit") })
+    }
+
+    @Test func exitColorIsTheThemeSecondary() {
+        #expect(ZshPromptRenderer.exitColor(theme().theme) == hex("#8b919c"))
     }
 
     @Test func branchWithSubstitutionStaysLiteral() {

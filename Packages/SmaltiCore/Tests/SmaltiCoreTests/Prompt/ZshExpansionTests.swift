@@ -54,11 +54,11 @@ struct ZshExpansionTests {
         #expect(shown == "\u{E900} solen   4.2s\n› ")
     }
 
-    @Test func failedExitShowsExitCode() throws {
+    @Test func failedExitLeavesTheLineForTheCommand() throws {
         let shown = try expand(
             immediate().immediate, ["2": "x", "3": "", "1": "›"], exit: 3)
 
-        #expect(shown == "\u{E900} x\n› exit 3 ")
+        #expect(shown == "\u{E900} x\n› ")
     }
 
     @Test func pillsImmediateWithoutDurationLeavesNothing() throws {

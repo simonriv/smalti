@@ -41,13 +41,13 @@ struct PromptStylesTests {
         #expect(lines.first.map(text) == "<branch> main ●2 +1")
     }
 
-    @Test func exitNonZeroColorsSymbolAndAddsExitText() {
+    /// The exit goes to the right prompt: the line where the command is typed keeps only the red symbol.
+    @Test func exitNonZeroColorsSymbolAndLeavesTheLineForTheCommand() {
         let lines = CleanStyle().lines([], symbol: SymbolSegment(symbol: .chevron, lastExit: 1), layout: .twoLines)
         let symbolLine = lines.last ?? []
 
-        #expect(text(symbolLine) == "› exit 1 ")
+        #expect(text(symbolLine) == "› ")
         #expect(symbolLine.first?.color == .failed)
-        #expect(symbolLine.dropFirst().first { text([$0]).contains("exit") }?.color == .secondary)
     }
 
     @Test func successSymbolUsesAccent() {

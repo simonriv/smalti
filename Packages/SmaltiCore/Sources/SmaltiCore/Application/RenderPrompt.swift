@@ -140,7 +140,8 @@ public final class RenderPrompt {
         let (config, theme) = environment.settings()
         let ghost = theme.theme.text.ghostText
         guard config.source == .smalti else {
-            return .promptStyle(RenderedPrompt(immediate: "", full: "", values: [:], directoryLabel: ""), ghost: ghost)
+            let empty = RenderedPrompt(immediate: "", full: "", values: [:], directoryLabel: "")
+            return .promptStyle(empty, ghost: ghost, exit: nil)
         }
         let base = PromptContext(directory: environment.home, home: environment.home, copy: environment.copy)
         let rendered = ZshPromptRenderer.render(config, context: base, theme: theme)
@@ -150,7 +151,7 @@ public final class RenderPrompt {
         let style = RenderedPrompt(
             immediate: rendered.immediate, full: "", values: rendered.values.filter { $0.key == symbol },
             directoryLabel: "")
-        return .promptStyle(style, ghost: ghost)
+        return .promptStyle(style, ghost: ghost, exit: ZshPromptRenderer.exitColor(theme.theme))
     }
 
     private func message(for pane: PaneID) -> SmaltiMessage? {
