@@ -593,4 +593,4 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] Revisión intermedia 2 (1 crítico, 5 importantes, 8 menores, corregidos) + regresión (`ReviewTests`, `ApprovalTests`, `LocalizationTests`, `CommandPaletteTests`, `EditorTests`: 62/62) + mutación 81,5 % (4 sobrevivientes muertos y verificados a mano, 1 equivalente eliminado)
 #### Bloque 4 · Cierre
 - [x] T12 · Capturas, checklist (`docs/specs/F10-checklist.md`), GPU en reposo 0,4 %, revisión final (1 crítico, 2 importantes, 8 menores, corregidos), mutación de cierre 93,4 %
-- [ ] T13 · 0.10.0 (notas en `docs/releases/v0.10.0.md`), PRs, release y despliegue
+- [x] T13 · 0.10.0 (notas en `docs/releases/v0.10.0.md`), PRs #72 y #73, tag `v0.10.0`, release en verde, appcast (smalti-web #22), docs (smalti-web #21), tap (#9) y el diario actualizado por Sparkle a 0.10.0 (build 1000)
