@@ -86,8 +86,6 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         var isReady: Bool
         /// Where git was asked: a command in another folder is another review.
         let directory: String
-        /// The guard already answered once: the review outlives its hooks.
-        var hasExpired = false
         /// The Neovim pane showing it, the only one whose `smalti review` counts.
         var editor: PaneID?
     }
@@ -318,7 +316,6 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
                 waiter.reply(.deny(texts.stillOpen(["command": review.command])))
             }
             entries[index].waiters = []
-            entries[index].hasExpired = true
             entries[index].review = review.expired()
             onChange?(.expired(entries[index].review))
         }
@@ -345,7 +342,6 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         // Review 2: Claude stopped waiting, not the user: the review stays open as if its deadline had passed, with
         // its draft, and its outcome reaches the agent once it waits. Before git answered there is nothing to keep.
         guard entries[index].isReady else { return finish(index, with: nil) }
-        entries[index].hasExpired = true
         entries[index].review = entries[index].review.expired()
         onChange?(.expired(entries[index].review))
     }

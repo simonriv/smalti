@@ -605,6 +605,41 @@ struct IntegrationReviewsTests {
         #expect(drafts.removed == [id])
     }
 
+    // MARK: - Mutation (review 2)
+
+    @Test func submitSaysItDecided() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+
+        #expect(reviews.submit(id))
+    }
+
+    @Test func secondCommandBeforeGitAnswersIsNotARetry() {
+        let reviews = reviews()
+        changes.set(.success(Self.changeSet()), for: "/repo")
+        _ = reviews.takes(request(replies: ReplyLog()))
+
+        _ = reviews.takes(request("gh pr merge 1", replies: ReplyLog()))
+
+        #expect(!log.items.contains { if case .rescheduled = $0 { true } else { false } })
+    }
+
+    @Test func cancellingTwiceKeepsTheReviewOpen() async {
+        let reviews = reviews()
+        changes.set(.success(Self.changeSet()), for: "/repo")
+        let first = request(replies: ReplyLog())
+        await take(first, in: reviews)
+        reviews.cancel(first.id)
+        let retry = request(at: 30, replies: ReplyLog())
+        await take(retry, in: reviews)
+
+        reviews.cancel(retry.id)
+
+        #expect(reviews.pending(in: pane)?.isExpired == true)
+        #expect(drafts.removed.isEmpty)
+    }
+
     // MARK: - Things going away
 
     /// Review 2 (M12): Claude cancelling the tool ends its wait, not the user's review: it stays open, its draft
@@ -773,5 +808,11 @@ struct ApprovalsFollowUpTests {
 
         #expect(approvals.decidedRecently(in: held.pane, now: now.addingTimeInterval(0.1)))
         #expect(!approvals.decidedRecently(in: held.pane, now: now.addingTimeInterval(1)))
+    }
+
+    @Test func noDecisionYetIsNotRecent() {
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+
+        #expect(!approvals.decidedRecently(in: PaneID(), now: Date()))
     }
 }

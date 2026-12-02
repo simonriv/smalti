@@ -182,6 +182,17 @@ struct ReviewPresentationTests {
         #expect(CommandID.guardApprove(id: id).review == nil)
     }
 
+    @Test func reviewCommandsAreNeverCurrent() {
+        var state = CatalogState(workspaces: agentSet(), integrations: [:])
+        state.pendingReviews = [ReviewEntry(review: review(in: PaneID()), workspace: "rizaria", isEditorOpen: false)]
+
+        let reviews = CommandCatalog.commands(for: state, keymap: .standard, layouts: .standard, texts: .spanish)
+            .filter { $0.id.review != nil }
+
+        #expect(reviews.count == 3)
+        #expect(reviews.allSatisfy { !$0.isCurrent })
+    }
+
     @Test func paletteDoesNotReopenAnOpenReview() {
         var state = CatalogState(workspaces: agentSet(), integrations: [:])
         state.pendingReviews = [ReviewEntry(review: review(in: PaneID()), workspace: "rizaria", isEditorOpen: true)]

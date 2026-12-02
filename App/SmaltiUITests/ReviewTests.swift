@@ -287,4 +287,37 @@ final class ReviewTests: SmaltiUITestCase {
         waitForReviewPane(showing: "M app.txt")
         XCTAssertEqual(contents(out), "")
     }
+
+    // MARK: - Captures (on demand: TEST_RUNNER_SMALTI_CAPTURE=1)
+
+    private func capture(_ element: XCUIElement, as name: String) throws {
+        let captures = FileManager.default.temporaryDirectory.appending(path: "smalti-captures")
+        try FileManager.default.createDirectory(at: captures, withIntermediateDirectories: true)
+        try element.screenshot().pngRepresentation.write(to: captures.appending(path: name))
+    }
+
+    private func captureReview(language: String) throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SMALTI_CAPTURE"] == "1", "captures run on demand")
+        try launchSmalti(review: true, language: language)
+        try makeRepository()
+        _ = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+        waitForReviewPane(showing: "M app.txt")
+        app.typeText("c")
+        app.typeText(language == "es" ? "falta" : "missing")
+        app.typeKey(.return, modifierFlags: [])
+        usleep(500_000)
+
+        try capture(app.windows.firstMatch, as: "f10-review-window-\(language).png")
+        try capture(card, as: "f10-review-card-\(language).png")
+        openPalette()
+        app.typeText(language == "es" ? "revisi" : "review")
+        usleep(300_000)
+        try capture(app.element("smalti.palette"), as: "f10-review-palette-\(language).png")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testCaptureReviewSpanish() throws { try captureReview(language: "es") }
+
+    func testCaptureReviewEnglish() throws { try captureReview(language: "en") }
 }

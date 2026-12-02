@@ -588,9 +588,9 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] Revisión intermedia 1 (1 crítico, 5 importantes, 7 menores, corregidos) + mutación 86,6 % (11 sobrevivientes muertos y verificados a mano)
 #### Bloque 3 · App
 - [x] T9 · Composición y panel de revisión
-- [ ] T10 · Tarjeta, atajos, notificación y ⌘K
-- [ ] T11 · De punta a punta, plazo, textos y documentos
-- [ ] Revisión intermedia 2 + regresión + mutación
+- [x] T10 · Tarjeta, atajos, notificación y ⌘K
+- [x] T11 · De punta a punta, plazo, textos y documentos
+- [x] Revisión intermedia 2 (1 crítico, 5 importantes, 8 menores, corregidos) + regresión (`ReviewTests`, `ApprovalTests`, `LocalizationTests`, `CommandPaletteTests`, `EditorTests`: 62/62) + mutación 81,5 % (4 sobrevivientes muertos y verificados a mano, 1 equivalente eliminado)
 #### Bloque 4 · Cierre
 - [ ] T12 · Capturas, checklist y revisión final
 - [ ] T13 · 0.10.0, PRs, release y despliegue
