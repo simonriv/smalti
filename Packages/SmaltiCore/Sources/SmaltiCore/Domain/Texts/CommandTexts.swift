@@ -39,6 +39,8 @@ public struct CommandTexts: Sendable, Equatable {
     public let projects: ProjectTexts
     public let time: TimeTexts
     public let guards: GuardTexts
+    /// F10: ⌘K's review entries.
+    public let reviews: ReviewTexts
     /// The started title of a GitHub issue: "Fallo: " / "Idea: ".
     public let feedbackTitles: [FeedbackKind: String]
 
@@ -104,7 +106,7 @@ public struct CommandTexts: Sendable, Equatable {
         forgetApproval: "Olvidar “{quote}” en {name}", editedFileSubtitle: "línea {line} · {elapsed}",
         integrations: .spanish, openProject: "Abrir proyecto “{name}”",
         saveProjectSubtitle: "escribe .smalti/layout.json en {root}", projects: .spanish, time: .spanish,
-        guards: .spanish,
+        guards: .spanish, reviews: .spanish,
         feedbackTitles: [.bug: "Fallo: ", .idea: "Idea: "])
 
     public static let english = CommandTexts(
@@ -165,6 +167,6 @@ public struct CommandTexts: Sendable, Equatable {
         forgetApproval: "Forget “{quote}” in {name}", editedFileSubtitle: "line {line} · {elapsed}",
         integrations: .english, openProject: "Open Project “{name}”",
         saveProjectSubtitle: "writes .smalti/layout.json in {root}", projects: .english, time: .english,
-        guards: .english,
+        guards: .english, reviews: .english,
         feedbackTitles: [.bug: "Bug: ", .idea: "Idea: "])
 }

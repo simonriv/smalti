@@ -148,6 +148,19 @@ public struct Workspace: Sendable, Equatable {
         replacing(pane) { current in current.agent.map { current.attaching($0.approvalSettled()) } ?? current }
     }
 
+    /// F10: the pane's agent waits for the user's review of an integrating command.
+    public func waitingForReview(command: String, in pane: PaneID, at date: Date) -> Workspace {
+        replacing(pane) { current in
+            guard let agent = current.agent else { return current }
+            return current.attaching(agent.awaitingReview(command: command, at: date).session)
+        }
+    }
+
+    /// F10: the review no longer holds the pane's agent.
+    public func reviewSettled(in pane: PaneID) -> Workspace {
+        replacing(pane) { current in current.agent.map { current.attaching($0.reviewSettled()) } ?? current }
+    }
+
     /// Its most urgent agent (error > te espera > trabajando > detenido); nil without agents.
     public var agentStatus: AgentStateKind? {
         AgentStateKind.mostUrgent(panes.compactMap(\.agent?.state.kind))

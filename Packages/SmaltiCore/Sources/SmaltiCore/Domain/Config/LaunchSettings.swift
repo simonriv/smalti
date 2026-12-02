@@ -39,8 +39,10 @@ public struct LaunchSettings: Equatable, Sendable {
     public static let delegateAfterKey = "SmaltiDelegateAfterSeconds"
     /// A1 (tests): `YES` starts as if the screen were locked.
     public static let screenLockedKey = "SmaltiScreenLocked"
+    /// F10 (tests): the Neovim the review pane runs, instead of finding one on the `PATH`.
+    public static let reviewNvimKey = "SmaltiReviewNvim"
     public static let guardArgumentKeys = [
-        approvalTimeoutKey, projectPermissionsRootKey, delegateAfterKey, screenLockedKey,
+        approvalTimeoutKey, projectPermissionsRootKey, delegateAfterKey, screenLockedKey, reviewNvimKey,
     ]
     /// Every key the composition root reads, arguments and environment alike.
     public static let harnessArgumentKeys = [
@@ -83,6 +85,8 @@ public struct LaunchSettings: Equatable, Sendable {
     public let telemetryProbe: URL?
     /// F7.5: how long a guarded command waits for the user before it is denied.
     public let approvalTimeout: Double
+    /// F10 (tests): `-SmaltiReviewNvim`; nil finds Neovim on the panes' `PATH`.
+    public let reviewNvim: String?
     /// A1 (tests): overrides `[guards] delegate_after_seconds`; nil keeps the configuration.
     public let delegateAfterSeconds: Int?
     public let isScreenLockedAtLaunch: Bool
@@ -123,6 +127,7 @@ public struct LaunchSettings: Equatable, Sendable {
             GuardSettings.delegateAfterRange.contains($0) ? $0 : nil
         }
         isScreenLockedAtLaunch = value(Self.screenLockedKey) == "YES"
+        reviewNvim = value(Self.reviewNvimKey)
     }
 
     // A literal that always parses; the fallback only exists to keep the type non-optional.

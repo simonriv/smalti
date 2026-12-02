@@ -110,6 +110,7 @@ Gemini CLI quedó fuera: Google retiró su login individual y Antigravity lo cub
 - Smalti abre Neovim con socket (`--listen`) en un panel junto a Claude y lanza Claude con `--ide`; [claudecode.nvim](https://github.com/coder/claudecode.nvim) muestra los diffs de Claude como diff nativo (`:w` acepta, `:q` rechaza).
 - Cada archivo que Claude edita aparece como enlace "Abrir en Neovim", que salta a la línea exacta en el panel existente.
 - Un comando instala y configura claudecode.nvim en la config de NvChad.
+- Revisión antes de integrar (F10, opcional): Neovim con un script propio de Smalti (`--clean`), para quien no tiene ni conoce una config de Neovim.
 - MVP solo con Claude Code.
 
 ### 7. Estudio de prompt
@@ -273,7 +274,7 @@ F4 Input ──▶ F5 Apariencia ──▶ F6 Multi-harness ──▶ F7 Extras 
     - **F8.5 · Proyectos.** Layout del repo (`.smalti/layout.json`) que se abre con un atajo.
 10. **F9 · Timeline de la sesión.** Turnos y herramientas de cada agente, con búsqueda y copia de salidas antiguas.
     - Cierre: cada turno y salida de herramienta de los fixtures reales se copia íntegra (byte a byte contra un oráculo), la búsqueda salta a sesiones cerradas del proyecto y nada lee ni vigila con el panel cerrado (spec F9).
-11. **F10 · Revisión con Neovim.** Comentarios en el diff que vuelven al agente como prompt.
+11. **F10 · Revisión con Neovim.** Opcional: antes de integrar, Claude se detiene, el diff se revisa en un modo revisión propio de Smalti en Neovim y los comentarios vuelven al agente como prompt (spec F10).
 12. **F11 · Baúl de secretos.** Secretos en el Keychain, inyectados al lanzar y enmascarados en lo que Smalti guarda.
 
 ## Riesgos y preguntas abiertas

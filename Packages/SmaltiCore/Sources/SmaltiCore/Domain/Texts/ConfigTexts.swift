@@ -188,6 +188,8 @@ public struct ConfigTemplateTexts: Sendable, Equatable {
     public let keyboard: String
     public let confirmClose: String
     public let preview: String
+    /// F10: what `[review]` does, before its keys.
+    public let review: [String]
     public let observatory: [String]
     public let exampleModel: String
     public let keys: [String]
@@ -204,6 +206,10 @@ public struct ConfigTemplateTexts: Sendable, Equatable {
         confirmClose:
             "Preguntar antes de cerrar un panel, un workspace o una ventana, o de salir, con procesos en marcha.",
         preview: "Miniatura al pasar el cursor sobre un nombre de imagen; ⌘Y la abre en Quick Look.",
+        review: [
+            "Revisión antes de integrar: con enabled = true, Claude se detiene antes de git push, git merge,",
+            "gh pr merge y los comandos de commands, y Smalti abre el cambio en Neovim para comentarlo o aprobarlo.",
+        ],
         observatory: [
             "Precios en dólares por millón de tokens y ventana de contexto; un modelo que Smalti no conoce necesita",
             "todas las claves. Por ejemplo:",
@@ -225,6 +231,10 @@ public struct ConfigTemplateTexts: Sendable, Equatable {
         keyboard: "⌥ as Meta: auto (by keyboard layout), never, left, right or always.",
         confirmClose: "Ask before closing a pane, a workspace or a window, or quitting, with processes running.",
         preview: "Thumbnail when the pointer rests on an image name; ⌘Y opens it in Quick Look.",
+        review: [
+            "Review before integrating: with enabled = true, Claude stops before git push, git merge, gh pr merge",
+            "and the commands listed, and Smalti opens the change in Neovim to comment on it or approve it.",
+        ],
         observatory: [
             "Prices in dollars per million tokens and context window; a model Smalti doesn’t know needs every",
             "key. For example:",

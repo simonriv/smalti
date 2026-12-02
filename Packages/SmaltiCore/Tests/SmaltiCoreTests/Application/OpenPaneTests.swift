@@ -183,4 +183,42 @@ struct OpenPaneTests {
         #expect(engine.openedSpecs.map(\.workingDirectory) == [home])
         #expect(set.active.panes.first { $0.id == id }?.workingDirectory == home)
     }
+
+    // MARK: - F10 review 2: beside a pane of another workspace
+
+    private mutating func twoWorkspaces() throws -> (agent: PaneID, other: PaneID) {
+        let open = OpenPane(engine: engine, version: "1")
+        let agent = try open.execute(request(roomy), in: &set)
+        set = set.adding(.empty(name: "otro", rootDirectory: tmp, layout: DwindleLayout()))
+        let other = try open.execute(request(roomy), in: &set)
+        return (agent, other)
+    }
+
+    @Test mutating func besideOpensInThatPanesWorkspace() throws {
+        let (agent, other) = try twoWorkspaces()
+
+        let id = try OpenPane(engine: engine, version: "1").execute(request(roomy), beside: agent, in: &set)
+
+        #expect(set.active.panes.map(\.id) == [other])
+        #expect(set.workspaces.first { $0.contains(agent) }?.contains(id) == true)
+    }
+
+    @Test mutating func besideAnUnfocusedPaneKeepsTheFocus() throws {
+        let open = OpenPane(engine: engine, version: "1")
+        let agent = try open.execute(request(roomy), in: &set)
+        let focused = try open.execute(request(roomy), in: &set)
+
+        _ = try open.execute(request(roomy), beside: agent, in: &set)
+
+        #expect(set.active.focusedPane == focused)
+    }
+
+    @Test mutating func besideTheFocusedPaneFocusesTheNewOne() throws {
+        let open = OpenPane(engine: engine, version: "1")
+        let agent = try open.execute(request(roomy), in: &set)
+
+        let id = try open.execute(request(roomy), beside: agent, in: &set)
+
+        #expect(set.active.focusedPane == id)
+    }
 }

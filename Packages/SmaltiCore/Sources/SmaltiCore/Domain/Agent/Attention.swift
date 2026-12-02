@@ -69,6 +69,7 @@ public struct AttentionNotice: Equatable, Sendable {
         case .failure(let message): texts.failure(["message": message])
         case .approval(let command, let environment):
             texts.approval(["command": command, "environment": texts.guards.environments[environment] ?? ""])
+        case .review(let command): texts.review(["command": command])
         }
     }
 }

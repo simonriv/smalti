@@ -36,6 +36,9 @@ struct TilingState {
     var hoveredLink: String?
     /// F7.5: the commands waiting for approval in each pane of the active workspace.
     var approvals: [PaneID: [PendingApproval]] = [:]
+    /// F10: the review the agent of each pane waits on.
+    var reviews: [PaneID: PendingReview] = [:]
+    var hasReviewEditor = true
 }
 
 extension TilingState {
@@ -88,6 +91,13 @@ final class TilingController {
         let projectRoot: (String) -> String
         /// A1: the commands approved for good, which ⌘K lists and forgets.
         let remembered: RememberedApprovals?
+        /// F10: the reviews before integrating, what ⌘K lists of them, and the review of a pane (its agent's, or
+        /// the one its Neovim review mode shows).
+        let reviews: IntegrationReviews?
+        let reviewEntries: () -> [ReviewEntry]
+        let reviewOf: (PaneID) -> PendingReview?
+        /// False once no Neovim was found: the review card says how to decide.
+        let hasReviewEditor: () -> Bool
     }
 
     var onChange: ((TilingState) -> Void)?
@@ -195,9 +205,16 @@ final class TilingController {
 
     // MARK: - Approvals (F7.5)
 
-    /// ⌘⇧↩ / ⌘⇧⎋: the oldest command waiting in the focused pane.
+    /// ⌘⇧↩ / ⌘⇧⎋: the oldest command waiting in the focused pane; without one (F10), the review of the pane's agent
+    /// or of its Neovim review mode: approve, or send the comments.
     private func decideOldest(approve: Bool) {
         guard let approvals = deps.agents.guards?.approvals, let pane = set.active.focusedPane else { return }
+        if approvals.pending(in: pane).isEmpty, let review = deps.agents.guards?.reviewOf(pane) {
+            // Review 2 and final review: a key right after one decided an approval (here or in the review's agent
+            // pane) is not for the review the card now shows.
+            guard ReviewKeys(approvals: approvals).mayDecide(review, focused: pane, now: Date()) else { return }
+            return decide(approve ? .approve(review.id) : .submit(review.id))
+        }
         let now = Date()
         let outcome = approve ? approvals.approveOldest(in: pane, now: now) : approvals.rejectOldest(in: pane, now: now)
         switch outcome {
@@ -206,6 +223,22 @@ final class TilingController {
         // Final review: the card has just changed to a command the user has not read; the press is ignored.
         case .tooSoon: break
         }
+    }
+
+    /// F10: a review from the keys or ⌘K, wherever it is.
+    private func decide(_ command: ReviewCommand) {
+        guard let reviews = deps.agents.guards?.reviews else { return }
+        switch command {
+        case .approve(let id): show(reviews.approve(id) ? .commandApproved : .approvalGone)
+        case .submit(let id): show(reviews.submit(id) ? .commandRejected : .approvalGone)
+        case .reopen(let id): reviews.reopen(id)
+        }
+    }
+
+    /// F10: a review changed somewhere: the window that has the pane shows it.
+    func handleReview(_ change: ReviewChange) {
+        HandleReviewChange(notifier: deps.agents.notifier, texts: .current).execute(change, in: &set)
+        publish()
     }
 
     /// ⌘K: one waiting command, wherever it is.
@@ -362,6 +395,7 @@ final class TilingController {
                 deps.editor.editedFiles.recent(in: $0, workspace: set.active.panes.map(\.id))
             } ?? [])
         state.pendingApprovals = deps.agents.guards?.entries() ?? []
+        state.pendingReviews = deps.agents.guards?.reviewEntries() ?? []
         state.secretsProject = secretsProjectState()
         state.rememberedApprovals = rememberedState()
         state.updates = UpdatesAvailability(deps.updates)
@@ -512,6 +546,7 @@ final class TilingController {
         }
         if let named = command.namedLayout { return { [unowned self] in perform(named) } }
         if let approval = command.approval { return { [unowned self] in decide(approval) } }
+        if let review = command.review { return { [unowned self] in decide(review) } }
         if let key = command.forgottenKey { return { [unowned self] in forget(key: key) } }
         if let action = layoutActions[command] { return action }
         return workspaceGoAction(command)
@@ -915,6 +950,10 @@ final class TilingController {
         if let approvals = deps.agents.guards?.approvals {
             for pane in set.active.panes { state.approvals[pane.id] = approvals.pending(in: pane.id) }
         }
+        if let reviews = deps.agents.guards?.reviews {
+            for pane in set.active.panes { state.reviews[pane.id] = reviews.pending(in: pane.id) }
+            state.hasReviewEditor = deps.agents.guards?.hasReviewEditor() ?? true
+        }
         return state
     }
 
@@ -971,6 +1010,39 @@ protocol IntegrationCommand {
 
 extension InstallClaudeIntegration: IntegrationCommand {}
 extension UninstallClaudeIntegration: IntegrationCommand {}
+
+/// F10: the review pane opens and closes in this window.
+extension TilingController: ReviewHost {
+    /// Next to `beside`, in its workspace; it takes the focus only if `beside` had it (review 2).
+    func openReviewPane(command: String, directory: WorkingDirectory, beside: PaneID) -> PaneID? {
+        let request = OpenPaneRequest(
+            shell: config.shell, geometry: geometry, home: deps.home, directory: directory, initialInput: command + "\n"
+        )
+        do {
+            let pane = try OpenPane(engine: deps.engine, environment: deps.paneEnvironment).execute(
+                request, beside: beside, in: &set)
+            observe(pane)
+            publish()
+            return pane
+        } catch {
+            show(Self.message(for: error))
+            return nil
+        }
+    }
+
+    func closeReviewPane(_ pane: PaneID) {
+        guard set.workspace(containing: pane) != nil else { return }
+        close(pane)
+    }
+
+    func isFocused(_ pane: PaneID) -> Bool { set.active.focusedPane == pane }
+
+    /// The pane's agent waits for a prompt, so a message typed into it reaches the agent (review 2: never a shell,
+    /// a permission dialog or a held command).
+    func isAgentWaiting(_ id: PaneID) -> Bool {
+        pane(id)?.agent?.state.acceptsTypedMessage ?? false
+    }
+}
 
 /// F6: the editor coordinator works on this window's panes.
 extension TilingController: EditorHost {

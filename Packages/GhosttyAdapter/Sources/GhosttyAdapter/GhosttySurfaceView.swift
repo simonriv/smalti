@@ -258,6 +258,12 @@ final class GhosttySurfaceView: NSView {
         ghostty_surface_text(surface, text, UInt(text.utf8.count))
     }
 
+    /// F10: `text` as a paste (bracketed when the program asked for it), not as typed keys.
+    func paste(text: String) {
+        guard let surface, !text.isEmpty else { return }
+        ghostty_surface_text(surface, text, UInt(text.utf8.count))
+    }
+
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         Self.fileURLs(in: sender).isEmpty ? [] : .copy
     }

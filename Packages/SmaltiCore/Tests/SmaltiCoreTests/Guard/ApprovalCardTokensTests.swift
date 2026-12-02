@@ -56,4 +56,11 @@ struct ApprovalLaunchSettingsTests {
         #expect(settings([:]).projectPermissionsRoot == nil)
         #expect(LaunchSettings.guardArgumentKeys.contains(LaunchSettings.projectPermissionsRootKey))
     }
+
+    /// F10: UI tests point the review at a known Neovim, only in Debug.
+    @Test func reviewNvimIsRead() {
+        #expect(settings([LaunchSettings.reviewNvimKey: "/opt/nvim"]).reviewNvim == "/opt/nvim")
+        #expect(settings([:]).reviewNvim == nil)
+        #expect(LaunchSettings.guardArgumentKeys.contains(LaunchSettings.reviewNvimKey))
+    }
 }

@@ -11,6 +11,7 @@ public enum CommandCatalog {
             workspaces: state.workspaces, keymap: keymap, integrations: state.integrations, updates: state.updates,
             texts: texts)
         return state.pendingApprovals.flatMap { approvalCommands($0, texts) }
+            + state.pendingReviews.flatMap { reviewCommands($0, texts.reviews) }
             + projectCommands(state.projects, context)
             + tilingCommands(context, layouts)
             + paneCommands(context)
@@ -52,6 +53,33 @@ public enum CommandCatalog {
                     id: id, title: template(["quote": quote, "workspace": entry.workspace, "project": project]),
                     subtitle: subtitle, group: .approvals, shortcut: nil, isCurrent: false)
             }
+    }
+
+    /// F10: «Aprobar revisión de “git push” en rizaria», «Enviar…» and «Reabrir…», with the change below.
+    private static func reviewCommands(_ entry: ReviewEntry, _ texts: ReviewTexts) -> [Command] {
+        let review = entry.review
+        let quote =
+            review.command.count > approvalQuoteLength
+            ? String(review.command.prefix(approvalQuoteLength)) + "…" : review.command
+        let subtitle =
+            review.changeSet.map {
+                texts.cardSummary([
+                    "branch": $0.headBranch, "base": $0.baseBranch, "files": texts.files($0.files.count),
+                ])
+            } ?? review.problem ?? ""
+        // Review 2 and final review: only offered when it can open (pane closed, a change to show, a Neovim).
+        let reopen: [(CommandID, TextTemplate)] =
+            entry.canReopen ? [(.reviewReopen(id: review.id), texts.paletteReopen)] : []
+        let entries: [(CommandID, TextTemplate)] =
+            [
+                (.reviewApprove(id: review.id), texts.paletteApprove),
+                (.reviewSubmit(id: review.id), texts.paletteSubmit),
+            ] + reopen
+        return entries.map { id, template in
+            Command(
+                id: id, title: template(["quote": quote, "workspace": entry.workspace]), subtitle: subtitle,
+                group: .approvals, shortcut: nil, isCurrent: false)
+        }
     }
 
     /// A1: «Olvidar aprobaciones de “rizaria”» and one «Olvidar “…” en rizaria» per remembered command.
@@ -328,6 +356,8 @@ public struct CatalogState: Sendable {
     public let now: Date
     /// F7.5: the commands waiting for approval in every window, oldest first.
     public var pendingApprovals: [ApprovalEntry] = []
+    /// F10: the reviews waiting in every window, with their workspace's name.
+    public var pendingReviews: [ReviewEntry] = []
     /// F7.5: the focused pane's project and whether its secrets are protected; nil without a pane.
     public var secretsProject: SecretsProjectState?
     /// F7.6: whether the build can update itself and checks on its own.
@@ -367,6 +397,20 @@ public struct ApprovalEntry: Equatable, Sendable {
     public init(approval: PendingApproval, workspace: String) {
         self.approval = approval
         self.workspace = workspace
+    }
+}
+
+/// F10: a review waiting and the workspace it waits in, as ⌘K lists it.
+public struct ReviewEntry: Equatable, Sendable {
+    public let review: PendingReview
+    public let workspace: String
+    /// ⌘K offers to reopen it: its pane is closed, git told what changed and a Neovim can show it.
+    public let canReopen: Bool
+
+    public init(review: PendingReview, workspace: String, canReopen: Bool) {
+        self.review = review
+        self.workspace = workspace
+        self.canReopen = canReopen
     }
 }
 

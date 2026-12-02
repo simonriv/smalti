@@ -21,7 +21,7 @@ El orden es el del documento. Las dependencias técnicas reales son menos estric
 ## Convenciones del roadmap
 
 - **Criterio de cierre**: se verifica con una prueba o con una medición concreta, no con una impresión. Sin pruebas físicas ni de uso real hasta que la app esté terminada (decidido por Simón, 2026-11-22): todo criterio de fase se comprueba con pruebas automáticas, mediciones o capturas.
-- **Spec**: cada fase tiene `docs/specs/F<n>-<slug>.md` antes de escribir código. Hoy existen F0, F1, F2, F3, F4, F4.5, F5, F5.5, F5.6, F6, F7, F7.5, F7.6, F7.7, F8, F8.5 y F9.
+- **Spec**: cada fase tiene `docs/specs/F<n>-<slug>.md` antes de escribir código. Hoy existen F0, F1, F2, F3, F4, F4.5, F5, F5.5, F5.6, F6, F7, F7.5, F7.6, F7.7, F8, F8.5, F9 y F10.
 - Las Decisiones de `PROJECT.md` están cerradas. Una fase no las reabre sin pasar antes por ese documento.
 
 ---
@@ -224,10 +224,10 @@ El orden es el del documento. Las dependencias técnicas reales son menos estric
 
 ## F10 · Revisión con Neovim
 
-- **Objetivo:** revisar los cambios del agente en el editor real y devolverle los comentarios sin copiar y pegar.
-- **Entregables:** desde los archivos editados del último turno (F6), abrir el diff en NvChad; comentarios en líneas o rangos que se convierten en un prompt estructurado y se escriben en el panel de Claude de ese workspace.
-- **Criterio de cierre:** por definir en su spec; como mínimo, comentarios en dos archivos llegan al panel de Claude como un solo prompt con archivo, líneas y texto.
-- **Dependencias:** F6 (`EditorBridge`, claudecode.nvim, «Editados por Claude»).
+- **Objetivo:** que quien trabaja con Claude Code revise lo que va a integrar sin salir de la terminal, aunque no domine Neovim, y que el agente se detenga para esa revisión. Opcional (`[review] enabled`, apagada por defecto).
+- **Entregables:** la guardia de F7.5 retiene `git push`, `git merge`, `gh pr merge` y los comandos configurados; Smalti abre un modo revisión propio en Neovim (`--clean`, sin depender de NvChad) con el diff frente a la rama base; los comentarios en líneas o rangos vuelven a Claude como un solo prompt (motivo del `deny`), o se aprueba y el comando sigue. Spec: `docs/specs/F10-revision.md`.
+- **Criterio de cierre:** el de la spec; como mínimo, comentarios en dos archivos llegan a Claude como un solo prompt con archivo, líneas y texto.
+- **Dependencias:** F6 (`EditorBridge`, paneles de nvim) y F7.5 (guardia).
 
 ## F11 · Baúl de secretos
 

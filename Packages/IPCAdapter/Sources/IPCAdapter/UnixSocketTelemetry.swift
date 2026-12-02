@@ -12,7 +12,7 @@ import Synchronization
 /// F7.5: a `guard` request also reports its `PreToolUse` event, then becomes a `GuardRequest` and keeps its
 /// connection open until the app replies (at most `guardWaitSeconds`); stopping the server denies every open one.
 @MainActor
-public final class UnixSocketTelemetry: TelemetrySource, GuardRequests {
+public final class UnixSocketTelemetry: TelemetrySource, GuardRequests, ReviewActions {
     /// How long a guard connection waits for the app's decision before it is denied.
     public nonisolated static let guardWaitSeconds = 620
     /// Guard connections allowed to wait at once; the next one is denied.
@@ -23,6 +23,7 @@ public final class UnixSocketTelemetry: TelemetrySource, GuardRequests {
     private let stream = AsyncStream<AgentEvent>.makeStream()
     private let guards = AsyncStream<GuardRequest>.makeStream()
     private let cancelled = AsyncStream<UUID>.makeStream()
+    private let reviews = AsyncStream<ReviewActionRequest>.makeStream()
     private let waiters = GuardWaiters()
     private let texts: GuardTexts
 
@@ -32,7 +33,7 @@ public final class UnixSocketTelemetry: TelemetrySource, GuardRequests {
         self.texts = texts
         let delivery = Delivery(
             events: stream.continuation, guards: guards.continuation, cancelled: cancelled.continuation,
-            waiters: waiters, clock: clock, texts: texts)
+            reviews: reviews.continuation, waiters: waiters, clock: clock, texts: texts)
         listener = try SocketListener(path: path) { line, client in delivery.answer(line, client: client) }
     }
 
@@ -42,6 +43,8 @@ public final class UnixSocketTelemetry: TelemetrySource, GuardRequests {
 
     public func cancellations() -> AsyncStream<UUID> { cancelled.stream }
 
+    public func reviewActions() -> AsyncStream<ReviewActionRequest> { reviews.stream }
+
     /// Stops listening, denies the guard connections still waiting and removes the socket file.
     public func stop() {
         listener.stop()
@@ -49,6 +52,7 @@ public final class UnixSocketTelemetry: TelemetrySource, GuardRequests {
         stream.continuation.finish()
         guards.continuation.finish()
         cancelled.continuation.finish()
+        reviews.continuation.finish()
     }
 }
 
@@ -57,6 +61,7 @@ private struct Delivery: Sendable {
     let events: AsyncStream<AgentEvent>.Continuation
     let guards: AsyncStream<GuardRequest>.Continuation
     let cancelled: AsyncStream<UUID>.Continuation
+    let reviews: AsyncStream<ReviewActionRequest>.Continuation
     let waiters: GuardWaiters
     let clock: @Sendable () -> Date
     let texts: GuardTexts
@@ -71,12 +76,25 @@ private struct Delivery: Sendable {
                 return IPCResponse(ok: true, error: nil)
             case IPCRequest.guardKind:
                 return try decide(request, client: client)
+            case IPCRequest.reviewKind:
+                return review(request)
             default:
                 return unsupported(request)
             }
         } catch {
             return IPCResponse(ok: false, error: String(describing: error))
         }
+    }
+
+    /// F10: a decision from Neovim's review script; the app answers it on its own time.
+    private func review(_ request: IPCRequest) -> IPCResponse {
+        let payload = (try? JSONSerialization.jsonObject(with: request.payload)) as? [String: Any]
+        guard let action = ReviewAction(rawValue: request.hook),
+            let id = (payload?["id"] as? String).flatMap(UUID.init(uuidString:))
+        else { return IPCResponse(ok: false, error: "bad review request \(request.hook)") }
+        let pane = UUID(uuidString: request.pane).map(PaneID.init(rawValue:))
+        reviews.yield(ReviewActionRequest(id: id, action: action, pane: pane))
+        return IPCResponse(ok: true, error: nil)
     }
 
     private func unsupported(_ request: IPCRequest) -> IPCResponse {

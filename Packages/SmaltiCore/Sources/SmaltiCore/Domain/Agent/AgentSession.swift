@@ -39,6 +39,7 @@ public struct AgentSession: Equatable, Sendable {
         case .preToolUse, .postToolUse:
             // Final review: a subagent's tools in the same pane never hide an approval that still waits.
             if case .waiting(_, .approval) = state { return AgentTransition(session: self, attention: nil) }
+            if case .waiting(_, .review) = state { return AgentTransition(session: self, attention: nil) }
             next.state = .working
         case .permissionRequest:
             let summary = event.toolSummary ?? ""
@@ -65,6 +66,21 @@ public struct AgentSession: Equatable, Sendable {
         next.state = .waiting(since: date, reason: .approval(subject))
         let attention = AttentionReason.approval(command: subject.shortCommand, environment: subject.environment.kind)
         return AgentTransition(session: next, attention: attention)
+    }
+
+    /// F10: Smalti holds an integrating command until the user reviews it.
+    public func awaitingReview(command: String, at date: Date) -> AgentTransition {
+        var next = self
+        next.state = .waiting(since: date, reason: .review(command: command))
+        return AgentTransition(session: next, attention: .review(command: command))
+    }
+
+    /// F10: the review was decided (or its hook answered): the agent goes on. Any other wait stays.
+    public func reviewSettled() -> AgentSession {
+        guard case .waiting(_, .review) = state else { return self }
+        var next = self
+        next.state = .working
+        return next
     }
 
     /// Nothing waits for approval any more: the agent goes on. Any other wait stays.

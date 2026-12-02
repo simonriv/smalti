@@ -48,6 +48,12 @@ public enum ConfigTemplate {
             # \(texts.preview)
             # hover = \(defaults.preview.hover)
 
+            [review]
+            \(comment(texts.review))
+            # enabled = \(defaults.review.isEnabled)
+            # base_branches = [\(defaults.review.baseBranches.map { "\"\($0)\"" }.joined(separator: ", "))]
+            # commands = []
+
             [observatory]
             \(comment(texts.observatory))
             # [observatory.models."\(texts.exampleModel)"]

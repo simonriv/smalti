@@ -97,17 +97,25 @@ final class PaneGridView: NSView {
                 PaneHeaderContent($0, index: state.set.paneIndex(of: pane), context: context)
             }
             container.apply(theme, isFocused: pane == workspace.focusedPane, header: header)
-            container.showApproval(approvalContent(state, pane: pane, workspace: workspace.name))
+            container.showApproval(cardContent(state, pane: pane, workspace: workspace.name))
             container.setAccessibilityLabel(workspace.index(of: pane).map { String(localized: "Pane \($0)") })
         }
     }
 
-    /// F7.5: the card of the pane's oldest waiting command, with the keys that decide it as the keymap binds them.
-    private func approvalContent(_ state: TilingState, pane: PaneID, workspace: String) -> ApprovalCardContent? {
-        guard let pending = state.approvals[pane], let first = pending.first else { return nil }
-        return ApprovalCardContent(
-            approval: first, count: pending.count, workspace: workspace, keys: state.config.keys, now: .now,
-            texts: .current)
+    /// F7.5: the card of the pane's oldest waiting command, with the keys that decide it as the keymap binds them;
+    /// without one (F10), the card of the review its agent waits on.
+    private func cardContent(_ state: TilingState, pane: PaneID, workspace: String) -> PaneCard? {
+        if let pending = state.approvals[pane], let first = pending.first {
+            return .approval(
+                ApprovalCardContent(
+                    approval: first, count: pending.count, workspace: workspace, keys: state.config.keys, now: .now,
+                    texts: .current))
+        }
+        let context = ReviewCardContent.Context(
+            workspace: workspace, keys: state.config.keys, hasEditor: state.hasReviewEditor)
+        return state.reviews[pane].map {
+            .review(ReviewCardContent(review: $0, context: context, now: .now, texts: .current))
+        }
     }
 
     /// A new pane appears at its place; only the panes that already existed move.

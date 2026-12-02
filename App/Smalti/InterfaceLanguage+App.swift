@@ -27,6 +27,7 @@ extension ObservatoryCopy: Bilingual {}
 extension TelemetryCopy: Bilingual {}
 extension StatusTexts: Bilingual {}
 extension GuardTexts: Bilingual {}
+extension ReviewTexts: Bilingual {}
 extension TerminalTexts: Bilingual {}
 extension SessionTexts: Bilingual {}
 extension SharedLayoutErrorTexts: Bilingual {}
