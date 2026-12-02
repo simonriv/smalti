@@ -42,7 +42,7 @@ public enum HookPayloadTranslator {
             id: UUID(), pane: PaneID(rawValue: uuid), use: use,
             environmentHosts: fields["env_database_hosts"] as? [String] ?? [],
             localVerdict: localVerdict(fields), receivedAt: date, isTruncated: fields["truncated"] as? Bool ?? false,
-            reply: reply)
+            acceptsQuestion: fields["accepts_ask"] as? Bool ?? false, reply: reply)
     }
 
     /// The `PreToolUse` event a guard request also reports, with F2's limits: the summary at most

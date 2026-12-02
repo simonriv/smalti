@@ -63,6 +63,18 @@ struct GuardSocketTests {
         #expect(await answer.value == IPCResponse(ok: true, error: nil, decision: .allow, reason: nil))
     }
 
+    /// A1: nobody decided in Smalti, so the decision goes to Claude's own permission prompt.
+    @Test func delegationAnswersAsk() async throws {
+        let telemetry = try server()
+        defer { telemetry.stop() }
+        var requests = telemetry.requests().makeAsyncIterator()
+
+        let answer = send(guardLine("terraform destroy"))
+        try #require(await requests.next()).reply(.delegate("confírmalo aquí"))
+
+        #expect(await answer.value == IPCResponse(ok: true, error: nil, decision: .ask, reason: "confírmalo aquí"))
+    }
+
     @Test func denialCarriesItsReason() async throws {
         let telemetry = try server()
         defer { telemetry.stop() }
@@ -135,6 +147,37 @@ struct GuardSocketTests {
         _ = await answer.value
 
         #expect(request.isTruncated)
+    }
+
+    @Test func acceptsAskFlagReachesTheRequest() async throws {
+        let telemetry = try server()
+        defer { telemetry.stop() }
+        var requests = telemetry.requests().makeAsyncIterator()
+        let payload: [String: Any] = ["tool_name": "Bash", "tool_input": ["command": "echo"], "accepts_ask": true]
+        let line = try IPCCodec.encode(
+            IPCRequest(
+                guardFor: pane.description, hook: "PreToolUse",
+                payload: try JSONSerialization.data(withJSONObject: payload)))
+
+        let answer = send(line)
+        let request = try #require(await requests.next())
+        request.reply(.allow)
+        _ = await answer.value
+
+        #expect(request.acceptsQuestion)
+    }
+
+    @Test func aRequestWithoutTheFlagCannotAsk() async throws {
+        let telemetry = try server()
+        defer { telemetry.stop() }
+        var requests = telemetry.requests().makeAsyncIterator()
+
+        let answer = send(guardLine("terraform destroy"))
+        let request = try #require(await requests.next())
+        request.reply(.allow)
+        _ = await answer.value
+
+        #expect(!request.acceptsQuestion)
     }
 
     /// Review 1: the event a guard reports keeps F2's limits: at most 2,000 characters, and redacted.

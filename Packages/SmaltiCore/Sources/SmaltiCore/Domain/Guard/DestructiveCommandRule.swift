@@ -17,11 +17,18 @@ public struct GuardContext: Sendable {
 public struct GuardFinding: Equatable, Sendable {
     public let rule: String
     public let environment: DetectedEnvironment
+    /// A1 (review 1): a name that does not change with the interface language, for rules whose `rule` is
+    /// translated; nil when `rule` is the command itself (`terraform destroy`).
+    public let ruleID: String?
 
-    public init(rule: String, environment: DetectedEnvironment) {
+    public init(rule: String, environment: DetectedEnvironment, ruleID: String? = nil) {
         self.rule = rule
         self.environment = environment
+        self.ruleID = ruleID
     }
+
+    /// What identifies the rule whatever the language.
+    public var ruleKey: String { ruleID ?? rule }
 }
 
 /// One kind of destructive command (spec F7.5, «Comandos que piden aprobación»). A new kind is a new type (OCP).

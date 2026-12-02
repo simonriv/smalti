@@ -54,4 +54,25 @@ struct GuardsReaderTests {
             #expect(error.line == 2)
         }
     }
+
+    // MARK: - A1: delegate_after_seconds
+
+    @Test func delegateAfterDefaultsTo120() throws {
+        #expect(try parse("[guards]\n").guards.delegateAfterSeconds == 120)
+    }
+
+    @Test func delegateAfterZeroDisablesDelegation() throws {
+        #expect(try parse("[guards]\ndelegate_after_seconds = 0\n").guards.delegateAfterSeconds == 0)
+    }
+
+    @Test(arguments: ["-1", "601", "2.5", "\"120\""])
+    func invalidDelegateAfterIsATypedError(value: String) {
+        do {
+            _ = try parse("[guards]\ndelegate_after_seconds = \(value)\n")
+            Issue.record("delegate_after_seconds = \(value) was accepted")
+        } catch {
+            #expect(error.key == "delegate_after_seconds")
+            #expect(error.line == 2)
+        }
+    }
 }

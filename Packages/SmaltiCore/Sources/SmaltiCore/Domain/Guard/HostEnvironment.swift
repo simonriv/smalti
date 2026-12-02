@@ -3,6 +3,12 @@ public struct GuardSettings: Equatable, Sendable {
     public var productionHosts: [String]
     public var nonProductionHosts: [String]
     public var providerAPIHosts: [String]
+    /// A1: how long a request waits in Smalti before Claude's own prompt asks; 0 never hands it over.
+    public var delegateAfterSeconds = Self.standardDelegateAfterSeconds
+
+    public static let standardDelegateAfterSeconds = 120
+    /// Past the 10-minute expiry, handing over would never happen.
+    public static let delegateAfterRange = 0...600
 
     public init(productionHosts: [String], nonProductionHosts: [String], providerAPIHosts: [String]) {
         self.productionHosts = productionHosts
@@ -13,7 +19,7 @@ public struct GuardSettings: Equatable, Sendable {
     public static let standard = GuardSettings(productionHosts: [], nonProductionHosts: [], providerAPIHosts: [])
 }
 
-public enum EnvironmentKind: Int, Comparable, Equatable, Sendable {
+public enum EnvironmentKind: Int, Codable, Comparable, Equatable, Sendable {
     case local
     case nonProduction
     case production

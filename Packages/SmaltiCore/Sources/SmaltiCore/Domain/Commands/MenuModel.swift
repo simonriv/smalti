@@ -203,7 +203,7 @@ private struct Builder {
         [
             item(.windowMinimize), system(.zoom), .separator,
             .submenu(texts.paneSubmenu, numberedPanes(workspaces.active) + [.separator] + paneItems), item(.agentJump),
-            item(.guardApprove), item(.guardReject),
+            item(.guardApprove), item(.guardApproveAlways), item(.guardReject),
             .separator, .submenu(texts.workspaceSubmenu, workspaceItems(workspaces)), .separator,
             system(.bringAllToFront),
         ]

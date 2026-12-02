@@ -42,6 +42,20 @@ final class PromptTests: SmaltiUITestCase {
         XCTAssertFalse(text().contains("p% "), "the .zshrc PS1 won:\n\(text())")
     }
 
+    /// A failed command's `exit N` goes to the right and leaves once the next command runs, so the line where a
+    /// command is typed or copied never carries it (Simón, 2026-12-01).
+    func testExitShowsOnTheRightAndLeavesTheCommandLine() {
+        launchWithPrompt()
+        app.run("clear")
+
+        app.run("false")
+        expectTerminal(containing: "exit 1")
+        app.run("echo listo-$((40 + 2))")
+        expectTerminal(containing: "listo-42")
+
+        XCTAssertFalse(text().contains("exit 1"), "exit stayed on a command line:\n\(text())")
+    }
+
     func testGitRepoShowsBranchAndChanges() {
         launchWithPrompt()
 

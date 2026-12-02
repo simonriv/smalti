@@ -97,7 +97,7 @@ final class PromptStudioController {
     private func render() {
         guard let editor, let view else { return }
         let previews = PreviewSituation.allCases.map {
-            (title: $0.title(.current), lines: editor.preview($0))
+            PromptStudioPreview(title: $0.title(.current), lines: editor.preview($0), exit: editor.exitPreview($0))
         }
         view.render(
             PromptStudioState(

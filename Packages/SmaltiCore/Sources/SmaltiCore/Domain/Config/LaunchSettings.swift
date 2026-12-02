@@ -35,7 +35,13 @@ public struct LaunchSettings: Equatable, Sendable {
     public static let approvalTimeoutKey = "SmaltiApprovalTimeoutSeconds"
     /// F7.5 (tests): the project ⌘K writes the secret rules into, instead of the focused pane's.
     public static let projectPermissionsRootKey = "SmaltiProjectPermissionsRoot"
-    public static let guardArgumentKeys = [approvalTimeoutKey, projectPermissionsRootKey]
+    /// A1 (tests): seconds before an approval goes to Claude, instead of `[guards] delegate_after_seconds`.
+    public static let delegateAfterKey = "SmaltiDelegateAfterSeconds"
+    /// A1 (tests): `YES` starts as if the screen were locked.
+    public static let screenLockedKey = "SmaltiScreenLocked"
+    public static let guardArgumentKeys = [
+        approvalTimeoutKey, projectPermissionsRootKey, delegateAfterKey, screenLockedKey,
+    ]
     /// Every key the composition root reads, arguments and environment alike.
     public static let harnessArgumentKeys = [
         codexHomeKey, antigravityHomeKey, opencodeDatabaseKey, nvimConfigHomeKey, nvimCommandKey,
@@ -77,6 +83,9 @@ public struct LaunchSettings: Equatable, Sendable {
     public let telemetryProbe: URL?
     /// F7.5: how long a guarded command waits for the user before it is denied.
     public let approvalTimeout: Double
+    /// A1 (tests): overrides `[guards] delegate_after_seconds`; nil keeps the configuration.
+    public let delegateAfterSeconds: Int?
+    public let isScreenLockedAtLaunch: Bool
     public let projectPermissionsRoot: String?
 
     public init(arguments: [String: String], home: URL, defaultStateDirectory: URL) {
@@ -110,6 +119,10 @@ public struct LaunchSettings: Equatable, Sendable {
             value(Self.approvalTimeoutKey).flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil }
             ?? AgentApprovals.standardTimeout
         projectPermissionsRoot = value(Self.projectPermissionsRootKey)
+        delegateAfterSeconds = value(Self.delegateAfterKey).flatMap(Int.init).flatMap {
+            GuardSettings.delegateAfterRange.contains($0) ? $0 : nil
+        }
+        isScreenLockedAtLaunch = value(Self.screenLockedKey) == "YES"
     }
 
     // A literal that always parses; the fallback only exists to keep the type non-optional.

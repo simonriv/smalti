@@ -21,6 +21,7 @@ public enum CommandCatalog {
             + windowCommands(context)
             + configurationCommands(context)
             + (state.secretsProject.map { [secretsCommand($0, texts)] } ?? [])
+            + (state.rememberedApprovals.map { rememberedCommands($0, texts) } ?? [])
             + helpCommands(context)
             + state.editedFiles.map { editedFileCommand($0, now: state.now, texts: texts) }
     }
@@ -39,14 +40,36 @@ public enum CommandCatalog {
         let subtitle = [subject.summary(texts.guards), subject.environment.detail(texts.guards), whole].compactMap {
             $0
         }.joined(separator: " · ")
-        return [
-            (CommandID.guardApprove(id: entry.approval.id), texts.approve),
-            (CommandID.guardReject(id: entry.approval.id), texts.reject),
-        ].map { id, template in
-            Command(
-                id: id, title: template(["quote": quote, "workspace": entry.workspace]), subtitle: subtitle,
-                group: .approvals, shortcut: nil, isCurrent: false)
-        }
+        let project = entry.approval.project.isEmpty ? entry.workspace : ProjectNames.name(of: entry.approval.project)
+        let always =
+            entry.approval.canBeRemembered
+            ? [(CommandID.guardApproveAlways(id: entry.approval.id), texts.approveAlways)] : []
+        return
+            ([(CommandID.guardApprove(id: entry.approval.id), texts.approve)] + always + [
+                (CommandID.guardReject(id: entry.approval.id), texts.reject)
+            ]).map { id, template in
+                Command(
+                    id: id, title: template(["quote": quote, "workspace": entry.workspace, "project": project]),
+                    subtitle: subtitle, group: .approvals, shortcut: nil, isCurrent: false)
+            }
+    }
+
+    /// A1: «Olvidar aprobaciones de “rizaria”» and one «Olvidar “…” en rizaria» per remembered command.
+    private static func rememberedCommands(_ state: RememberedApprovalsState, _ texts: CommandTexts) -> [Command] {
+        guard !state.entries.isEmpty else { return [] }
+        let all = Command(
+            id: .guardForgetAll, title: texts.forgetApprovals(["name": state.name]), subtitle: nil,
+            group: .configuration, shortcut: nil, isCurrent: false)
+        return [all]
+            + state.entries.map { entry in
+                let quote =
+                    entry.display.count > approvalQuoteLength
+                    ? String(entry.display.prefix(approvalQuoteLength)) + "…" : entry.display
+                return Command(
+                    id: .guardForget(entry),
+                    title: texts.forgetApproval(["quote": quote, "name": state.name]), subtitle: nil,
+                    group: .configuration, shortcut: nil, isCurrent: false)
+            }
     }
 
     /// F7.5: «Proteger secretos en “rizaria”» or its undo, whichever applies.
@@ -311,6 +334,8 @@ public struct CatalogState: Sendable {
     public var updates = UpdatesAvailability.unavailable
     /// F8.5: the projects to offer and where "Guardar layout del proyecto" writes; `nil` lists none.
     public var projects: CatalogProjects?
+    /// A1: the commands approved for good in the focused pane's project; nil without a pane.
+    public var rememberedApprovals: RememberedApprovalsState?
 
     public init(
         workspaces: WorkspaceSet, savedLayouts: [NamedLayoutSummary] = [],
@@ -343,6 +368,19 @@ public struct ApprovalEntry: Equatable, Sendable {
         self.approval = approval
         self.workspace = workspace
     }
+}
+
+/// A1: the focused pane's project and the commands approved for good in it.
+public struct RememberedApprovalsState: Equatable, Sendable {
+    public let project: String
+    public let entries: [ApprovedCommand]
+
+    public init(project: String, entries: [ApprovedCommand]) {
+        self.project = project
+        self.entries = entries
+    }
+
+    public var name: String { ProjectNames.name(of: project) }
 }
 
 /// The focused pane's project for the secret rules: its folder name and whether Smalti's rules are in place.
