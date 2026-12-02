@@ -12,7 +12,8 @@ enum ReviewCommand {
         guard arguments.count == 4, actions.contains(arguments[1]), arguments[2] == "--id",
             UUID(uuidString: arguments[3]) != nil
         else {
-            FileHandle.standardError.write(Data("usage: smalti review <submit|approve|close> --id <uuid>\n".utf8))  // strings-catalog: keep
+            // strings-catalog: keep
+            FileHandle.standardError.write(Data("usage: smalti review <submit|approve|close> --id <uuid>\n".utf8))
             return EventCommand.usageError
         }
         guard let socket = invocation.environment["SMALTI_SOCKET"], !socket.isEmpty,
