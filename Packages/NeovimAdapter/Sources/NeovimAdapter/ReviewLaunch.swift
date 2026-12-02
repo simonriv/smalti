@@ -99,6 +99,37 @@ public enum ReviewLaunch {
             + " -u \(quoted(script))"
     }
 
+    /// Folders where Homebrew puts Neovim: an app opened from the Finder has a `PATH` without them.
+    static let usualFolders = ["/opt/homebrew/bin", "/usr/local/bin"]
+
+    /// A Neovim 0.10 or later: `explicit` (tests) if given, else the first `nvim` on `path` or in Homebrew's folders.
+    /// Runs `nvim --version`, so callers keep it off the main thread when it matters.
+    public static func supportedNvim(explicit: String?, path: String) -> String? {
+        let candidates =
+            explicit.map { [$0] }
+            ?? (path.split(separator: ":").map(String.init) + usualFolders).map { $0 + "/nvim" }
+        guard let found = candidates.first(where: FileManager.default.isExecutableFile(atPath:)) else { return nil }
+        return isSupported(versionOutput: versionOutput(of: found)) ? found : nil
+    }
+
+    private static func versionOutput(of nvim: String) -> String {
+        let process = Process()
+        process.executableURL = URL(filePath: nvim)
+        process.arguments = ["--version"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        do {
+            try process.run()
+        } catch {
+            return ""
+        }
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+
     /// Whether `nvim --version` names 0.10 or later.
     public static func isSupported(versionOutput: String) -> Bool {
         guard let line = versionOutput.split(separator: "\n").first, line.hasPrefix("NVIM v") else { return false }

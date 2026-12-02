@@ -465,4 +465,34 @@ struct ReviewLaunchTests {
         #expect(manifest.strings.confirmApproveOne.contains("{count}"))
         #expect(manifest.uncommitted == 2)
     }
+
+    // MARK: - Finding a Neovim the review can run
+
+    private func fakeNvim(printing version: String) throws -> (folder: String, path: String) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "smalti-fake-nvim-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appending(path: "nvim").path(percentEncoded: false)
+        try Data("#!/bin/sh\necho '\(version)'\n".utf8).write(to: URL(filePath: path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        return (folder.path(percentEncoded: false), path)
+    }
+
+    @Test func supportedNvimIsFoundOnThePath() throws {
+        let fake = try fakeNvim(printing: "NVIM v0.11.2")
+
+        #expect(ReviewLaunch.supportedNvim(explicit: nil, path: "/nonexistent:" + fake.folder) == fake.path)
+    }
+
+    @Test func explicitNvimWins() throws {
+        let fake = try fakeNvim(printing: "NVIM v0.10.0")
+        let other = try fakeNvim(printing: "NVIM v0.12.0")
+
+        #expect(ReviewLaunch.supportedNvim(explicit: fake.path, path: other.folder) == fake.path)
+    }
+
+    @Test func oldNvimIsNotSupported() throws {
+        let fake = try fakeNvim(printing: "NVIM v0.9.5")
+
+        #expect(ReviewLaunch.supportedNvim(explicit: nil, path: fake.folder) == nil)
+    }
 }

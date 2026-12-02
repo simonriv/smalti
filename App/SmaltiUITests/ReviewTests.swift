@@ -1,0 +1,120 @@
+import XCTest
+
+/// F10: integration commands sent through the bundled `smalti guard`, as Claude Code's hook would, wait for a review
+/// in Smalti's own Neovim mode. Never a real Claude, never the user's Neovim config, always a throwaway repository.
+final class ReviewTests: SmaltiUITestCase {
+    override var launchesAtSetUp: Bool { false }
+
+    private static let nvim = ["/opt/homebrew/bin/nvim", "/usr/local/bin/nvim"].first {
+        FileManager.default.isExecutableFile(atPath: $0)
+    }
+    private func launchSmalti(review: Bool, _ extra: [String] = []) throws {
+        let nvim = try XCTUnwrap(Self.nvim, "these tests need Neovim 0.10 or later")
+        let config = review ? "[review]\nenabled = true\nbase_branches = [\"develop\"]\n" : ""
+        let app = XCUIApplication.isolatedSmalti()
+        app.writeConfig(config)
+        app.launchArguments += ["-SmaltiReviewNvim", nvim] + extra
+        launch(app)
+    }
+
+    /// Outside the runner's container, made by the pane's shell: the runner is sandboxed, and Smalti's git must
+    /// read the repository.
+    private lazy var repo = URL(filePath: "/private/tmp/smalti-review-\(UUID().uuidString.prefix(8))")
+
+    /// `develop`, and `feature/x` with one commit on top, written by a script the pane's shell runs.
+    private func makeRepository() throws {
+        let path = repo.path(percentEncoded: false)
+        let script = """
+            set -e
+            export GIT_CONFIG_NOSYSTEM=1 HOME="\(path)"
+            git() { /usr/bin/git -c user.name=T -c user.email=t@example.com -c commit.gpgsign=false "$@"; }
+            mkdir -p "\(path)" && cd "\(path)"
+            git init -q -b develop
+            printf 'one\\ntwo\\nthree\\n' > app.txt
+            printf 'keep\\n' > notes.md
+            git add -A && git commit -q -m base
+            git checkout -q -b feature/x
+            printf 'one\\nTWO\\nthree\\nfour\\n' > app.txt
+            printf 'keep\\nmore\\n' > notes.md
+            git commit -q -am work
+            """
+        let file = outputFile.appendingPathExtension("repo.sh")
+        let done = outputFile.appendingPathExtension("repo.done")
+        try Data(script.utf8).write(to: file)
+        app.run(#"sh "\#(file.path(percentEncoded: false))" && touch "\#(done.path(percentEncoded: false))"; clear"#)
+        let made = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: done.path(percentEncoded: false)) },
+            object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [made], timeout: 15), .completed, "the repository was not made")
+    }
+
+    // MARK: - The hook
+
+    /// Writes the hook's JSON and runs the CLI on it in the background (disowned); stdout and exit status land in
+    /// the returned file.
+    @discardableResult
+    private func guardCommand(_ command: String, name: String = "a") throws -> URL {
+        let payload: [String: Any] = [
+            "session_id": "8f2c1a90-4d3e-4b7a-9c11-2f6e5d4c3b2a", "hook_event_name": "PreToolUse",
+            "cwd": repo.path(percentEncoded: false), "tool_name": "Bash", "tool_input": ["command": command],
+        ]
+        let input = outputFile.appendingPathExtension("\(name).json")
+        let out = outputFile.appendingPathExtension("\(name).out")
+        try JSONSerialization.data(withJSONObject: payload).write(to: input)
+        let (inPath, outPath) = (input.path(percentEncoded: false), out.path(percentEncoded: false))
+        app.run(
+            #"( "$SMALTI_CLI" guard PreToolUse < "\#(inPath)" > "\#(outPath)"; echo "exit=$?" >> "\#(outPath)" ) &!"#)
+        return out
+    }
+
+    private func contents(_ file: URL) -> String {
+        (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    }
+
+    private func waitFor(_ file: URL, toContain text: String, timeout: TimeInterval = 15) {
+        let done = XCTNSPredicateExpectation(
+            predicate: NSPredicate { [self] _, _ in contents(file).contains(text) }, object: nil)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [done], timeout: timeout), .completed, "\(file.lastPathComponent): \(contents(file))")
+    }
+
+    private var terminals: XCUIElementQuery { app.elements("smalti.terminal") }
+
+    private func waitForTerminals(_ count: Int, timeout: TimeInterval = 15) {
+        let done = XCTNSPredicateExpectation(
+            predicate: NSPredicate { [self] _, _ in terminals.count == count }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: timeout), .completed, "terminals: \(terminals.count)")
+    }
+
+    private func waitForReviewPane(showing text: String, timeout: TimeInterval = 15) {
+        let review = terminals.element(boundBy: 1)
+        let shown = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in (review.value as? String)?.contains(text) == true }, object: nil)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [shown], timeout: timeout), .completed, "review pane: \(review.value ?? "nil")")
+    }
+
+    // MARK: - C1 and opening
+
+    func testDisabledLetsPushThrough() throws {
+        try launchSmalti(review: false)
+        try makeRepository()
+
+        let out = try guardCommand("git push origin feature/x")
+
+        waitFor(out, toContain: "exit=0")
+        XCTAssertEqual(contents(out), "exit=0\n")
+        XCTAssertEqual(terminals.count, 1)
+    }
+
+    func testIntegrationOpensReview() throws {
+        try launchSmalti(review: true)
+        try makeRepository()
+
+        let out = try guardCommand("git push origin feature/x")
+
+        waitForTerminals(2)
+        waitForReviewPane(showing: "M app.txt")
+        XCTAssertEqual(contents(out), "", "the hook answered before the user decided")
+    }
+}

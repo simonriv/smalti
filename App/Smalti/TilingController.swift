@@ -972,6 +972,23 @@ protocol IntegrationCommand {
 extension InstallClaudeIntegration: IntegrationCommand {}
 extension UninstallClaudeIntegration: IntegrationCommand {}
 
+/// F10: the review pane opens and closes in this window.
+extension TilingController: ReviewHost {
+    func closeReviewPane(_ pane: PaneID) {
+        guard set.workspace(containing: pane) != nil else { return }
+        close(pane)
+    }
+
+    /// The pane's agent waits for the user (not for an approval or a review) or has stopped: typing into it is safe.
+    func isAgentWaiting(_ id: PaneID) -> Bool {
+        switch pane(id)?.agent?.state {
+        case .waiting(_, .approval): false
+        case .waiting, .stopped: true
+        case .working, .failed, nil: false
+        }
+    }
+}
+
 /// F6: the editor coordinator works on this window's panes.
 extension TilingController: EditorHost {
     func panes(nearEditorOf pane: PaneID) -> [Pane] {
