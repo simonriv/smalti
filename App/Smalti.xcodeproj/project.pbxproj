@@ -19,6 +19,7 @@
 		0E68980B201330C550F27833 /* FileSessionAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = 6432A366F755335850ECF0B4 /* FileSessionAdapter */; };
 		DA6F00D1A9F45B7E00C0FFEE /* DiagnosticsAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = DA6F00D2A9F45B7E00C0FFEE /* DiagnosticsAdapter */; };
 		F55A00D1A9F45B7E00C0FFEE /* ImageIOAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = F55A00D2A9F45B7E00C0FFEE /* ImageIOAdapter */; };
+		F11BA0D1A9F45B7E00C0FFEE /* SecureEnclaveVaultAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = F11BA0D2A9F45B7E00C0FFEE /* SecureEnclaveVaultAdapter */; };
 		F61EF1D1A9F45B7E00C0FFEE /* NeovimAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = F61EF1D2A9F45B7E00C0FFEE /* NeovimAdapter */; };
 		F70719D1A9F45B7E00C0FFEE /* OTLPReceiverAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = F70719D2A9F45B7E00C0FFEE /* OTLPReceiverAdapter */; };
 		F76A0001A9F45B7E00C0FFEE /* SparkleUpdatesAdapter in Frameworks */ = {isa = PBXBuildFile; productRef = F76A0002A9F45B7E00C0FFEE /* SparkleUpdatesAdapter */; };
@@ -70,6 +71,7 @@
 				0E68980B201330C550F27833 /* FileSessionAdapter in Frameworks */,
 				DA6F00D1A9F45B7E00C0FFEE /* DiagnosticsAdapter in Frameworks */,
 				F55A00D1A9F45B7E00C0FFEE /* ImageIOAdapter in Frameworks */,
+				F11BA0D1A9F45B7E00C0FFEE /* SecureEnclaveVaultAdapter in Frameworks */,
 				F61EF1D1A9F45B7E00C0FFEE /* NeovimAdapter in Frameworks */,
 				F70719D1A9F45B7E00C0FFEE /* OTLPReceiverAdapter in Frameworks */,
 				F76A0001A9F45B7E00C0FFEE /* SparkleUpdatesAdapter in Frameworks */,
@@ -146,6 +148,7 @@
 				6432A366F755335850ECF0B4 /* FileSessionAdapter */,
 				DA6F00D2A9F45B7E00C0FFEE /* DiagnosticsAdapter */,
 				F55A00D2A9F45B7E00C0FFEE /* ImageIOAdapter */,
+				F11BA0D2A9F45B7E00C0FFEE /* SecureEnclaveVaultAdapter */,
 				F61EF1D2A9F45B7E00C0FFEE /* NeovimAdapter */,
 				F70719D2A9F45B7E00C0FFEE /* OTLPReceiverAdapter */,
 				F76A0002A9F45B7E00C0FFEE /* SparkleUpdatesAdapter */,
@@ -223,6 +226,7 @@
 				595F0C9C9C9A2F796EB040CF /* XCLocalSwiftPackageReference "../Packages/FileSessionAdapter" */,
 				DA6F00D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/DiagnosticsAdapter" */,
 				F55A00D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/ImageIOAdapter" */,
+				F11BA0D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/SecureEnclaveVaultAdapter" */,
 				F61EF1D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/NeovimAdapter" */,
 				F70719D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/OTLPReceiverAdapter" */,
 				F76A0003A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/SparkleUpdatesAdapter" */,
@@ -561,6 +565,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Packages/OTLPReceiverAdapter;
 		};
+		F11BA0D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/SecureEnclaveVaultAdapter" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/SecureEnclaveVaultAdapter;
+		};
 		F55A00D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/ImageIOAdapter" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ../Packages/ImageIOAdapter;
@@ -654,6 +662,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = F70719D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/OTLPReceiverAdapter" */;
 			productName = OTLPReceiverAdapter;
+		};
+		F11BA0D2A9F45B7E00C0FFEE /* SecureEnclaveVaultAdapter */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F11BA0D3A9F45B7E00C0FFEE /* XCLocalSwiftPackageReference "../Packages/SecureEnclaveVaultAdapter" */;
+			productName = SecureEnclaveVaultAdapter;
 		};
 		F55A00D2A9F45B7E00C0FFEE /* ImageIOAdapter */ = {
 			isa = XCSwiftPackageProductDependency;
