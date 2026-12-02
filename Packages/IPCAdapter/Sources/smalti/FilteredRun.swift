@@ -2,8 +2,9 @@ import Darwin
 import Foundation
 import SmaltiCore
 
-/// The child of `smalti run` with its output filtered (spec F11): a terminal of its own when the pane is a terminal
-/// (stdin and stdout), pipes otherwise, and stderr on its own pipe when it is not the terminal. One `poll` loop moves
+/// The child of `smalti run` with its output filtered (spec F11): a terminal of its own when stdout is a terminal
+/// (also its stdin when the CLI's is a terminal, review 1 M8), pipes otherwise, and stderr on its own pipe when it
+/// is not the terminal. One `poll` loop moves
 /// keys to the child, output to the pane through the maskers, and signals to where they belong.
 final class FilteredRun {
     struct Outcome {
@@ -18,18 +19,20 @@ final class FilteredRun {
     private var pid: pid_t = 0
     private var isStdinOpen: Bool
     private var ended: Int32?
-    /// When ⌃Z (or SIGTSTP) asked the child to stop. The child leads its own session, so for the kernel its group
-    /// is orphaned and a SIGTSTP it does not handle is dropped; if it has not stopped after `suspendGrace`, it gets
-    /// SIGSTOP, as a shell's job control would stop it.
-    private var suspendRequestedAt: ContinuousClock.Instant?
-    private static let suspendGrace: Duration = .milliseconds(100)
+    private let hasTerminalInput: Bool
+    private var closeAfter: [Int32] = []
+    private var stdio: ChildStdio?
 
     init(patterns: [MaskPattern]) {
         self.patterns = patterns
-        let usesTerminal = isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1
-        terminal = usesTerminal ? PseudoTerminal.open(sizedLike: STDOUT_FILENO) : nil
-        mode = terminal == nil ? nil : TerminalMode(fd: STDIN_FILENO)
-        isStdinOpen = terminal != nil
+        hasTerminalInput = isatty(STDIN_FILENO) == 1
+        terminal = isatty(STDOUT_FILENO) == 1 ? PseudoTerminal.open(sizedLike: STDOUT_FILENO) : nil
+        mode =
+            terminal == nil
+            ? nil
+            : TerminalMode(
+                fd: hasTerminalInput ? STDIN_FILENO : STDOUT_FILENO, isOutputOnly: !hasTerminalInput)
+        isStdinOpen = terminal != nil && hasTerminalInput
         if let terminal {
             pumps.append(OutputPump(source: terminal.master, destination: STDOUT_FILENO, patterns: patterns))
         }
@@ -37,20 +40,25 @@ final class FilteredRun {
 
     private let patterns: [MaskPattern]
 
-    /// Starts the child; the pane stays as it was if it cannot start.
-    func start(_ argv: [String], environment: EnvironmentBlock) throws(SpawnFailure) {
-        var closeAfter: [Int32] = []
-        let stdio: ChildStdio
+    /// Sets up where the child's output goes; returns its identity (`OutputIdentity`) for a nested `smalti run`.
+    func prepare() -> String {
         if let terminal {
             let errors = isatty(STDERR_FILENO) == 1 ? nil : pipeTo(STDERR_FILENO)
             closeAfter += errors.map { [$0] } ?? []
-            stdio = .terminal(slave: terminal.slave, stderr: errors)
-        } else {
-            let output = pipeTo(STDOUT_FILENO)
-            let errors = pipeTo(STDERR_FILENO)
-            closeAfter += [output, errors]
-            stdio = .pipes(stdout: output, stderr: errors)
+            stdio = .terminal(slave: terminal.slave, hasTerminalInput: hasTerminalInput, stderr: errors)
+            return OutputIdentity.of([terminal.heldSlave, errors ?? terminal.heldSlave])
         }
+        let output = pipeTo(STDOUT_FILENO)
+        let errors = pipeTo(STDERR_FILENO)
+        closeAfter += [output, errors]
+        stdio = .pipes(stdout: output, stderr: errors)
+        return OutputIdentity.of([output, errors])
+    }
+
+    /// Starts the child (after `prepare()`); the pane stays as it was if it cannot start.
+    func start(_ argv: [String], environment: EnvironmentBlock) throws(SpawnFailure) {
+        if stdio == nil { _ = prepare() }
+        guard let stdio else { throw .failed(EINVAL) }
         defer {
             for fd in closeAfter { close(fd) }
             terminal?.releaseSlave()
@@ -88,9 +96,7 @@ final class FilteredRun {
         let open = pumps.indices.filter { pumps[$0].isOpen }
         targets += open.map { pollfd(fd: pumps[$0].source, events: Int16(POLLIN), revents: 0) }
         let now = ContinuousClock.now
-        let release =
-            (pumps.compactMap(\.releaseAt) + [suspendRequestedAt.map { $0 + Self.suspendGrace }].compactMap { $0 })
-            .min()
+        let release = pumps.compactMap(\.releaseAt).min()
         let wait = release.map { max(0, Int32(($0 - now).components.attoseconds / 1_000_000_000_000_000)) }
         let ready = poll(&targets, nfds_t(targets.count), min(wait ?? milliseconds, milliseconds))
         var hadOutput = false
@@ -106,7 +112,6 @@ final class FilteredRun {
         }
         for index in pumps.indices { pumps[index].releaseIfDue(.now) }
         reap()
-        stopIfSuspendIgnored()
         if ended != nil, ready <= 0 || !hadOutput { drained = true }
     }
 
@@ -120,19 +125,6 @@ final class FilteredRun {
         }
         let keys = Array(buffer.prefix(count))
         OutputPump.writeAll(keys, to: terminal.master)
-        if let suspend = terminal.suspendKey, keys.contains(suspend) { suspendRequestedAt = .now }
-    }
-
-    private func requestSuspend() {
-        kill(-pid, SIGTSTP)
-        suspendRequestedAt = .now
-    }
-
-    private func stopIfSuspendIgnored() {
-        guard let requested = suspendRequestedAt, ended == nil, ContinuousClock.now >= requested + Self.suspendGrace
-        else { return }
-        suspendRequestedAt = nil
-        kill(-pid, SIGSTOP)
     }
 
     private func handle(_ number: Int32) {
@@ -141,7 +133,8 @@ final class FilteredRun {
         case SIGWINCH: terminal?.copySize(from: STDOUT_FILENO)
         case SIGCONT: resumeChild()
         case SIGTSTP where terminal == nil: stopSelf()
-        case SIGTSTP: requestSuspend()
+        // The supervisor passes it to the program's group, which stops as in a shell (`TerminalSupervisor`).
+        case SIGTSTP: kill(-pid, SIGTSTP)
         case SIGINT, SIGQUIT:
             // Without a terminal of its own the child shares the pane's process group and got these already.
             if terminal != nil { kill(-pid, number) }
@@ -154,7 +147,6 @@ final class FilteredRun {
         var status: Int32 = 0
         while waitpid(pid, &status, WNOHANG | WUNTRACED) == pid {
             if WaitStatus.isStopped(status) {
-                suspendRequestedAt = nil
                 if terminal != nil { stopSelf() }
             } else {
                 ended = status

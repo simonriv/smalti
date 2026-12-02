@@ -26,6 +26,17 @@ struct VaultSessionTests {
         }
     }
 
+    /// Review 1 (I2): a first update that fails (a `smalti run` before any migration) must not keep a key that was
+    /// never stored.
+    @Test func aFailedFirstUpdateKeepsNoKey() async throws {
+        let subject = session { Date() }
+        _ = try? await subject.update(reason: "run") { _ throws(VaultError) in throw VaultError.missing([]) }
+
+        try await seeded(subject)
+
+        #expect(try await subject.read(reason: "r").record(reference("smalti://default/A"), in: project) != nil)
+    }
+
     @Test func emptyVaultReadsWithoutTouchID() async throws {
         let subject = session { Date() }
 

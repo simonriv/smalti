@@ -210,16 +210,46 @@ struct RunCommandTests {
         #expect(outcome.stderr.contains("smalti://default/DB"))
     }
 
-    @Test func aNestedRunDoesNotFilterAgain() async throws {
+    /// An inner `smalti run` whose output goes through the outer filter becomes its program (no second filter):
+    /// the inner program's parent is the outer child's shell, not an inner `smalti`.
+    @Test func aNestedRunUnderTheSameFilterDoesNotFilterAgain() async throws {
+        try Data("K=smalti://default/K\n".utf8).write(to: folder.appending(path: "other.env"))
+        let app = try app()
+        defer { app.stop() }
+        let script = #""$SMALTI_CLI" run --env-file other.env -- /bin/sh -c 'echo "inner $PPID"'; echo "outer $$""#
+
+        let outcome = try await RunHarness.run(
+            ["/bin/sh", "-c", script], environment: environment(app, ["SMALTI_CLI": RunHarness.binary]), in: folder)
+
+        let lines = outcome.stdout.split(separator: "\n")
+        #expect(lines.count == 2)
+        #expect(lines.first?.dropFirst(6) == lines.last?.dropFirst(6), "\(outcome.stdout)")
+    }
+
+    /// Review 1 (I4): an inner run whose output does not go through the outer filter (a file, a pipe an agent
+    /// reads) filters again.
+    @Test func aNestedRunWritingElsewhereStillFilters() async throws {
+        try Data("K=smalti://default/K\n".utf8).write(to: folder.appending(path: "other.env"))
+        let app = try app()
+        defer { app.stop() }
+        let script = #""$SMALTI_CLI" run --env-file other.env -- /bin/sh -c 'echo "$K"' > inner.out"#
+
+        let outcome = try await RunHarness.run(
+            ["/bin/sh", "-c", script], environment: environment(app, ["SMALTI_CLI": RunHarness.binary]), in: folder)
+
+        #expect(outcome.status == 0)
+        #expect(read("inner.out") == "smalti://default/K\n")
+    }
+
+    /// Set by hand (not by an outer run), the marker does not turn the filter off.
+    @Test func aMarkerThatMatchesNothingDoesNotTurnTheFilterOff() async throws {
         let app = try app()
         defer { app.stop() }
 
         let outcome = try await RunHarness.run(
-            ["/bin/sh", "-c", "echo $$; printf %s \"$DB\" > seen"],
-            environment: environment(app, ["SMALTI_RUN_FILTERED": "1"]), in: folder)
+            ["/bin/sh", "-c", "echo \"$DB\""], environment: environment(app, ["SMALTI_RUN_FILTERED": "1"]), in: folder)
 
-        #expect(outcome.stdout == "\(outcome.pid)\n")
-        #expect(read("seen") == Self.value)
+        #expect(outcome.stdout == "smalti://default/DB\n")
     }
 
     @Test func theChildKnowsItIsFiltered() async throws {
@@ -229,6 +259,6 @@ struct RunCommandTests {
         let outcome = try await RunHarness.run(
             ["/bin/sh", "-c", "echo \"$SMALTI_RUN_FILTERED\""], environment: environment(app), in: folder)
 
-        #expect(outcome.stdout == "1\n")
+        #expect(outcome.stdout.contains(":"))
     }
 }

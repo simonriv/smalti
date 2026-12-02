@@ -11,6 +11,18 @@ struct EnvFileTests {
         file(text).entries.last { $0.name.raw == name }?.value
     }
 
+    /// Review 1 (M7): dotenv turns CRLF into LF before it parses, so a multiline value has no \r.
+    @Test(arguments: ["\"", "'", "`"])
+    func crlfInsideAQuotedValueIsALineFeed(quote: String) {
+        #expect(value("K=\(quote)line1\r\nline2\(quote)\r\n") == "line1\nline2")
+    }
+
+    @Test func crlfRewriteKeepsTheFileByteForByte() {
+        let text = "A=\"x\r\ny\"\r\nK=1\r\n"
+
+        #expect(file(text).replacingValues([:]) == Array(text.utf8))
+    }
+
     @Test func plainAssignment() { #expect(value("K=abc\n") == "abc") }
 
     @Test func exportPrefix() { #expect(value("export K=abc\n") == "abc") }

@@ -50,8 +50,9 @@ enum EnvelopeCipher {
     }
 }
 
-/// Writes `bytes` to `file` atomically (a private temporary in the same folder, then `rename`), with `0600`, in a
-/// `0700` folder.
+/// Writes `bytes` to `file` atomically (a private temporary in the same folder, flushed to the disk with
+/// `F_FULLFSYNC`, then `rename`), with `0600`, in a `0700` folder. Without the flush a power cut could keep a later
+/// `.env` rewrite and lose the vault that holds its values (review 1, M9).
 enum PrivateFile {
     static func write(_ bytes: [UInt8], to file: URL) throws(VaultError) {
         let folder = file.deletingLastPathComponent()
@@ -70,6 +71,21 @@ enum PrivateFile {
         } catch {
             try? manager.removeItem(at: temporary)
             throw .unreadable(operation: "write \(file.lastPathComponent)", cause: String(describing: error))
+        }
+    }
+
+    private static func durablyWrite(_ bytes: [UInt8], to path: String) throws {
+        let fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        var offset = 0
+        while offset < bytes.count {
+            let written = bytes[offset...].withUnsafeBytes { Foundation.write(fd, $0.baseAddress, $0.count) }
+            guard written > 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            offset += written
+        }
+        guard fcntl(fd, F_FULLFSYNC) == 0 || fsync(fd) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 

@@ -117,6 +117,21 @@ enum RunReferences {
     }
 }
 
+/// The top of the checkout `directory` is in: the nearest folder with a `.git` (a folder, or a worktree's file),
+/// else `directory` itself. Its `.env*` are the ones `smalti run` reads; the vault's identity is the main repository
+/// (`ProjectIdentity`), which for a worktree is another folder (review 1, I6).
+enum CheckoutRoot {
+    static func of(_ directory: String, files: some TreeFiles) -> String {
+        var folder = files.realPath(directory)
+        while true {
+            if files.kind(at: folder + "/.git") != nil { return folder }
+            let parent = (folder as NSString).deletingLastPathComponent
+            guard parent != folder, !parent.isEmpty else { return files.realPath(directory) }
+            folder = parent
+        }
+    }
+}
+
 /// The real folder tree, for `ProjectIdentity` (the app has its own in ProjectContextAdapter; the CLI links less).
 struct CLITreeFiles: TreeFiles {
     func kind(at path: String) -> TreeEntryKind? {

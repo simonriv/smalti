@@ -38,6 +38,21 @@ struct VaultFilesTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == [".env"])
     }
 
+    /// Review 1 (I5): a worktree's `.env` that links to the main checkout's; the values must leave the target.
+    @Test func writingALinkRewritesItsTargetAndKeepsTheLink() throws {
+        let target = root.appending(path: "main.env")
+        let link = root.appending(path: ".env")
+        try Data("A=1\n".utf8).write(to: target)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+
+        try FileEnvFiles().write(Array("A=smalti://default/A\n".utf8), to: link.path)
+
+        #expect(try Data(contentsOf: target) == Data("A=smalti://default/A\n".utf8))
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == target.path)
+        #expect(try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int == 0o600)
+    }
+
     @Test func missingFileIsAnError() {
         #expect(throws: VaultError.self) { try FileEnvFiles().read(root.appending(path: "nope").path) }
     }

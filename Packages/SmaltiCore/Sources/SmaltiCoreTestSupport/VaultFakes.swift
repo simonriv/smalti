@@ -49,8 +49,12 @@ public final class FakeVaultKey: VaultKey {
 
     public init() {}
 
+    private var created = 0
+
+    /// A different key each time, like the real ones (review 1, I2).
     public func newDataKey() throws(VaultError) -> (key: [UInt8], wrapped: [UInt8]) {
-        let key = (0..<32).map { UInt8($0) }
+        created += 1
+        let key = (0..<32).map { UInt8(truncatingIfNeeded: $0 + created) }
         return (key, key.reversed())
     }
 

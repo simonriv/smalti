@@ -60,13 +60,14 @@ public final class VaultSession {
             guard !isScreenLocked else { throw .screenLocked }
             (key, wrapped) = try self.key.newDataKey()
             vault = .empty
-            keep(key)
         }
         let result = try change(&vault)
         try store.write(vault, wrappedKey: wrapped, with: key)
         guard try store.read(with: key) == vault else {
             throw .unreadable(operation: "verify vault", cause: "what was read back differs from what was written")
         }
+        // Only now is a new key stored: a failed first change or write keeps nothing (review 1, I2).
+        if !isOpen { keep(key) }
         didRead(vault)
         return result
     }

@@ -6,7 +6,7 @@ struct PseudoTerminal {
     let slave: String
     /// Held until the child has opened the slave by name: macOS resets a terminal (its size too) when its last slave
     /// descriptor closes.
-    private let heldSlave: Int32
+    let heldSlave: Int32
 
     /// A new pair sized like `fd`'s terminal. The slave is opened again by the child, by name, so it becomes its
     /// controlling terminal; after `releaseSlave()` this process keeps only the master, which then reads the end of
@@ -37,18 +37,6 @@ struct PseudoTerminal {
         close(heldSlave)
     }
 
-    /// `_POSIX_VDISABLE`, which Swift does not import.
-    private static let disabledKey: UInt8 = 0xFF
-
-    /// The byte that suspends (⌃Z) while the child's terminal turns keys into signals; `nil` when it does not (a
-    /// full-screen program in raw mode, which reads ⌃Z as a key).
-    var suspendKey: UInt8? {
-        var settings = termios()
-        guard tcgetattr(master, &settings) == 0, settings.c_lflag & tcflag_t(ISIG) != 0 else { return nil }
-        let key = withUnsafeBytes(of: settings.c_cc) { $0[Int(VSUSP)] }
-        return key == Self.disabledKey ? nil : key
-    }
-
     func copySize(from fd: Int32) {
         var size = TerminalMode.size(of: fd)
         _ = ioctl(master, TIOCSWINSZ, &size)
@@ -62,21 +50,31 @@ final class TerminalMode {
     private var original = termios()
     private var isRaw = false
 
-    init(fd: Int32) {
+    /// Only the output side when the pane's terminal is not where the keys come from (stdin is a pipe): the
+    /// child's terminal already turned \n into \r\n, and ⌃C in the pane still signals as before.
+    private let isOutputOnly: Bool
+
+    init(fd: Int32, isOutputOnly: Bool) {
         self.fd = fd
+        self.isOutputOnly = isOutputOnly
         tcgetattr(fd, &original)
     }
 
+    /// `TCSADRAIN`, never `TCSAFLUSH`: keys typed while Touch ID was up stay for the child (review 1, M10).
     func enterRaw() {
         var raw = original
-        // Output too: the child's terminal already turned \n into \r\n.
-        cfmakeraw(&raw)
-        isRaw = tcsetattr(fd, TCSAFLUSH, &raw) == 0
+        if isOutputOnly {
+            raw.c_oflag &= ~tcflag_t(OPOST)
+        } else {
+            // Output too: the child's terminal already turned \n into \r\n.
+            cfmakeraw(&raw)
+        }
+        isRaw = tcsetattr(fd, TCSADRAIN, &raw) == 0
     }
 
     func restore() {
         guard isRaw else { return }
-        tcsetattr(fd, TCSAFLUSH, &original)
+        tcsetattr(fd, TCSADRAIN, &original)
         isRaw = false
     }
 

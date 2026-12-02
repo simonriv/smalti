@@ -13,13 +13,22 @@ enum RunCommand {
     static let attachTerminal = "__attach-terminal"
 
     /// The child starts as `smalti __attach-terminal <programa…>`, already leading its own session with its
-    /// terminal on stdin: on macOS `posix_spawn` cannot make that terminal the controlling one (the open runs
-    /// before the new session), so this step does it (`TIOCSCTTY`) and becomes the program. Without it a program
-    /// that is not a shell (`node`, `npm`) would get no ⌃C from its terminal.
+    /// terminal: on macOS `posix_spawn` cannot make that terminal the controlling one (the open runs before the new
+    /// session), so this step does it (`TIOCSCTTY`) and supervises the program (`TerminalSupervisor`). Without it a
+    /// program that is not a shell (`node`, `npm`) would get no ⌃C, and ⌃Z would not stop a raw-mode program.
     static func attachTerminalAndBecome(_ argv: [String], environment: [String: String]) -> Never {
         let texts = VaultTexts.texts(CLILanguage.resolve(environment: environment))
         guard !argv.isEmpty else { leave(texts.runUsage, status: 64) }
-        _ = ioctl(STDIN_FILENO, TIOCSCTTY, 0)
+        TerminalSupervisor.supervise(argv) { failure in
+            leave(texts.runFailed(["cause": argv[0]]), status: failure.exitStatus)
+        }
+    }
+
+    /// The supervised program's first step: once its group owns the terminal, it becomes the program.
+    static func becomeInForeground(_ argv: [String], environment: [String: String]) -> Never {
+        let texts = VaultTexts.texts(CLILanguage.resolve(environment: environment))
+        guard !argv.isEmpty else { leave(texts.runUsage, status: 64) }
+        TerminalSupervisor.waitForTheTerminal()
         become(argv, environment: nil, texts: texts)
     }
 
@@ -29,7 +38,9 @@ enum RunCommand {
         do { options = try RunOptions.parse(arguments) } catch { leave(texts.runUsage, status: 64) }
         let directory = FileManager.default.currentDirectoryPath
         let root = ProjectIdentity.root(of: directory, files: CLITreeFiles()).path
-        let sources = RunSources(environment: environment, directory: directory, root: root, envFiles: options.envFiles)
+        let sources = RunSources(
+            environment: environment, directory: directory, root: CheckoutRoot.of(directory, files: CLITreeFiles()),
+            envFiles: options.envFiles)
         let references: [String: SecretReference]
         switch RunReferences.collect(sources, chosen: options.environment) {
         case .success(let found): references = found
@@ -62,8 +73,9 @@ enum RunCommand {
             leave(texts.runUnavailable, status: 69)
         }
         let secrets = SecretBuffers(values)
-        guard environment[filteredVariable] != "1" else {
-            // An outer `smalti run` already filters this terminal: no second one.
+        guard environment[filteredVariable] != OutputIdentity.current() else {
+            // An outer `smalti run` already filters where this output goes: no second filter. Anywhere else (a
+            // file, a pipe an agent reads) the output is filtered again (review 1, I4).
             channel.finish(nil)
             become(argv, environment: EnvironmentBlock(plain: environment, secrets: secrets.values), texts: texts)
         }
@@ -82,10 +94,10 @@ enum RunCommand {
             let replacement = Array((references[name]?.text ?? name).utf8)
             return SecretVariants.fragments(of: value).map { MaskPattern(bytes: $0, replacement: replacement) }
         }
-        var plain = environment
-        plain[filteredVariable] = "1"
-        let block = EnvironmentBlock(plain: plain, secrets: secrets.values)
         let run = FilteredRun(patterns: patterns)
+        var plain = environment
+        plain[filteredVariable] = run.prepare()
+        let block = EnvironmentBlock(plain: plain, secrets: secrets.values)
         do {
             try run.start(argv, environment: block)
         } catch {
@@ -172,5 +184,21 @@ enum RunCommand {
     private static func leave(_ text: String, status: Int32) -> Never {
         warn(text)
         exit(status)
+    }
+}
+
+/// Where stdout and stderr go, as `device:inode` pairs: an outer `smalti run` exports its child's, and an inner one
+/// whose output goes to the same places knows it is already filtered.
+enum OutputIdentity {
+    static func current() -> String {
+        of([STDOUT_FILENO, STDERR_FILENO])
+    }
+
+    static func of(_ descriptors: [Int32]) -> String {
+        descriptors.map { fd in
+            var info = stat()
+            guard fstat(fd, &info) == 0 else { return "?" }
+            return "\(info.st_dev):\(info.st_ino)"
+        }.joined(separator: "/")
     }
 }

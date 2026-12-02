@@ -107,6 +107,40 @@ struct OutputMaskerTests {
         #expect(String(decoding: out, as: UTF8.self) == "s3cr3t-other")
     }
 
+    /// Review 1 (C1): the URL and its password are both patterns; the password is complete inside the held URL.
+    private let url = [("postgres://u:secretpass@host/db", "REF"), ("secretpass", "REF")]
+
+    @Test func flushingMasksACompletePatternInsideTheHeldBytes() {
+        var subject = masker(url)
+        var out = subject.feed(Array("postgres://u:secretpass@host".utf8))
+
+        out += subject.flushHeld()
+        out += subject.feed(Array("/db".utf8))
+        out += subject.finish()
+
+        #expect(!String(decoding: out, as: UTF8.self).contains("secretpass"))
+    }
+
+    @Test func flushingKeepsEveryPatternInProgress() {
+        var subject = masker(url)
+        var out = subject.feed(Array("postgres://u:sec".utf8))
+
+        out += subject.flushHeld()
+        out += subject.feed(Array("retpass@host:5432/db".utf8))
+        out += subject.finish()
+
+        #expect(String(decoding: out, as: UTF8.self) == "postgres://u:secREF@host:5432/db")
+    }
+
+    @Test func aReleasedTailDoesNotCountAsHeld() {
+        var subject = masker(url)
+        _ = subject.feed(Array("postgres://u:sec".utf8))
+
+        _ = subject.flushHeld()
+
+        #expect(subject.heldCount == 0)
+    }
+
     @Test func finishReleasesAnUnfinishedPrefix() {
         var subject = masker([secret])
 

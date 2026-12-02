@@ -97,7 +97,8 @@ private struct EnvScanner {
             let end = closing(quote, from: index + 1)
         {
             index = end + 1
-            var text = String(decoding: bytes[(start + 1)..<end], as: UTF8.self)
+            // dotenv turns CRLF into LF before parsing (review 1, M7); the file's bytes stay untouched.
+            var text = String(decoding: bytes[(start + 1)..<end], as: UTF8.self).replacing("\r\n", with: "\n")
             if quote == .doubleQuote {
                 text = text.replacing("\\n", with: "\n").replacing("\\r", with: "\r")
             }

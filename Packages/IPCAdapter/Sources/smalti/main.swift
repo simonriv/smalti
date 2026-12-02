@@ -2,6 +2,10 @@ import Darwin
 import Foundation
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+if arguments.first == TerminalSupervisor.foreground {
+    // F11: internal step of the supervised program; see `RunCommand.becomeInForeground`.
+    RunCommand.becomeInForeground(Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment)
+}
 if arguments.first == RunCommand.attachTerminal {
     // F11: internal step of `smalti run`'s child; see `RunCommand.attachTerminalAndBecome`.
     RunCommand.attachTerminalAndBecome(Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment)

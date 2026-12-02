@@ -13,13 +13,15 @@ public struct MaskPattern: Equatable, Sendable {
 /// out with every pattern replaced, leftmost first and, at the same start, the longest.
 ///
 /// A tail that could still become a pattern is held until the byte that decides arrives. The caller releases it
-/// with `flushHeld()` after a pause (30 ms) so an interactive program never freezes; the masker then remembers how far
-/// into the pattern the released bytes went, and if the rest arrives it goes out as the replacement.
+/// with `flushHeld()` after a pause (30 ms) so an interactive program never freezes. The release replaces every
+/// pattern already complete in the held bytes and lets the rest out; its last bytes stay as an echo (already shown,
+/// never shown again) that later bytes are matched against, so any pattern that was in progress, wherever it
+/// started, still goes out as its replacement when its rest arrives (review 1, C1).
 public struct OutputMasker: Sendable {
     private let trie: MaskTrie
-    private var held: [UInt8] = []
-    /// After a release, the trie node the released bytes reached.
-    private var released: Int32?
+    /// `echo` bytes already emitted, then the bytes still waiting.
+    private var buffer: [UInt8] = []
+    private var echo = 0
     public private(set) var replacements = 0
 
     public init(patterns: [MaskPattern]) {
@@ -27,64 +29,52 @@ public struct OutputMasker: Sendable {
     }
 
     /// Bytes waiting for the byte that decides whether they are a secret.
-    public var heldCount: Int { held.count }
+    public var heldCount: Int { buffer.count - echo }
 
     public mutating func feed(_ bytes: [UInt8]) -> [UInt8] {
-        held += bytes
+        buffer += bytes
         return drain(isFinal: false)
     }
 
-    /// Releases the held tail (the pause ran out); a pattern already complete in it goes out replaced.
+    /// Releases the held tail (the pause ran out); patterns complete in it go out replaced.
     public mutating func flushHeld() -> [UInt8] {
-        var out: [UInt8] = []
-        while let match = trie.walk(held, from: 0, node: released ?? MaskTrie.root).lastMatch {
-            out += trie.replacement(of: match.pattern)
-            replacements += 1
-            held.removeFirst(match.end)
-            released = nil
-            out += drain(isFinal: false)
-        }
-        guard !held.isEmpty else { return out }
-        let walk = trie.walk(held, from: 0, node: released ?? MaskTrie.root)
-        released = walk.canExtend ? walk.node : nil
-        out += held
-        held = []
+        let seen = buffer
+        let out = drain(isFinal: true)
+        let kept = min(seen.count, max(trie.longestPattern - 1, 0))
+        buffer = Array(seen.suffix(kept))
+        echo = buffer.count
         return out
     }
 
     /// The output ended: everything held goes out, replaced where it completes a pattern.
     public mutating func finish() -> [UInt8] {
         let out = drain(isFinal: true)
-        released = nil
+        buffer = []
+        echo = 0
         return out
     }
 
+    /// Emits what is decided. A position inside the echo was already shown: nothing is emitted for it, but a match
+    /// that starts there and ends past it goes out as its replacement.
     private mutating func drain(isFinal: Bool) -> [UInt8] {
         var out: [UInt8] = []
         var index = 0
-        if let node = released {
-            let walk = trie.walk(held, from: 0, node: node)
-            if walk.canExtend && !isFinal { return out }
-            released = nil
-            if let match = walk.lastMatch {
+        while index < buffer.count {
+            let walk = trie.walk(buffer, from: index, node: MaskTrie.root)
+            if walk.canExtend && !isFinal { break }
+            if let match = walk.lastMatch, match.end > echo {
                 out += trie.replacement(of: match.pattern)
                 replacements += 1
                 index = match.end
-            }
-        }
-        while index < held.count {
-            let walk = trie.walk(held, from: index, node: MaskTrie.root)
-            if walk.canExtend && !isFinal { break }
-            if let match = walk.lastMatch {
-                out += trie.replacement(of: match.pattern)
-                replacements += 1
+            } else if let match = walk.lastMatch {
                 index = match.end
             } else {
-                out.append(held[index])
+                if index >= echo { out.append(buffer[index]) }
                 index += 1
             }
         }
-        held.removeFirst(index)
+        buffer.removeFirst(index)
+        echo = max(0, echo - index)
         return out
     }
 }
@@ -109,9 +99,11 @@ struct MaskTrie: Sendable {
     private var edges: [[Edge]] = [[]]
     private var terminal: [Int32] = [-1]
     private let replacements: [[UInt8]]
+    let longestPattern: Int
 
     init(_ patterns: [MaskPattern]) {
         replacements = patterns.map(\.replacement)
+        longestPattern = patterns.map(\.bytes.count).max() ?? 0
         for (index, pattern) in patterns.enumerated() where !pattern.bytes.isEmpty {
             insert(pattern.bytes, as: Int32(index))
         }

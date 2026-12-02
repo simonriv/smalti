@@ -116,9 +116,10 @@ final class FakeVaultApp {
     let ends = Locked<[VaultCallEnd]>([])
     private var tasks: [Task<Void, Never>] = []
 
-    init(in directory: URL, answer: @escaping @Sendable (VaultCallInfo) -> Result<[String: [UInt8]], VaultError>)
-        throws
-    {
+    init(
+        in directory: URL, delay: Duration = .zero,
+        answer: @escaping @Sendable (VaultCallInfo) -> Result<[String: [UInt8]], VaultError>
+    ) throws {
         socket = directory.appending(path: "smalti.sock").path(percentEncoded: false)
         server = try UnixSocketTelemetry(socketFile: URL(filePath: socket), clock: { Date() }, texts: .english)
         server.acceptVault(VaultSocket(verifier: TrustAll(), waitSeconds: 5))
@@ -129,6 +130,7 @@ final class FakeVaultApp {
         tasks.append(
             Task.detached {
                 for await call in callStream {
+                    try? await Task.sleep(for: delay)
                     calls.withLock { $0.append(call.info) }
                     call.reply(answer(call.info))
                 }
@@ -157,12 +159,26 @@ final class Panel: @unchecked Sendable {
     let pid: pid_t
     private let output = Locked(Data())
 
-    init(
+    /// A shell in the pane running `script`; `$SMALTI_CLI` is the built `smalti`.
+    convenience init(shell script: String, environment: [String: String], in directory: URL) throws {
+        try self.init(
+            program: ["/bin/sh", "-c", script],
+            environment: environment.merging(["SMALTI_CLI": RunHarness.binary]) { $1 }, in: directory)
+    }
+
+    convenience init(
         _ arguments: [String], environment: [String: String], in directory: URL, rows: UInt16 = 30,
         columns: UInt16 = 100
-    )
-        throws
-    {
+    ) throws {
+        try self.init(
+            program: [RunHarness.binary, "run"] + arguments, environment: environment, in: directory,
+            size: (rows, columns))
+    }
+
+    init(
+        program: [String], environment: [String: String], in directory: URL, size: (UInt16, UInt16) = (30, 100)
+    ) throws {
+        let (rows, columns) = size
         var master: Int32 = -1
         var slave: Int32 = -1
         var size = winsize(ws_row: rows, ws_col: columns, ws_xpixel: 0, ws_ypixel: 0)
@@ -189,9 +205,7 @@ final class Panel: @unchecked Sendable {
         let full = ["PATH": "/usr/bin:/bin", "SMALTI_LANGUAGE": "en", "TERM": "xterm-256color"].merging(
             environment, uniquingKeysWith: { $1 })
         // Like a pane's shell, the CLI gets the panel as its controlling terminal (through its own trampoline).
-        let argv =
-            ([RunHarness.binary, "__attach-terminal", RunHarness.binary, "run"] + arguments).map { strdup($0) }
-            + [nil]
+        let argv = ([RunHarness.binary, "__attach-terminal"] + program).map { strdup($0) } + [nil]
         let envp = full.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { for pointer in argv + envp { free(pointer) } }
         var pid: pid_t = 0

@@ -55,9 +55,10 @@ final class EnvironmentBlock {
 
 /// How the child's standard descriptors are set up.
 enum ChildStdio {
-    /// A pseudo-terminal of its own (`slave` path) as controlling terminal for 0 and 1; stderr to `stderr` when it
-    /// is a pipe, else to the terminal too.
-    case terminal(slave: String, stderr: Int32?)
+    /// A pseudo-terminal of its own (`slave` path) as controlling terminal for stdout, and for stdin when the
+    /// CLI's stdin is a terminal too (else stdin is inherited, review 1 M8); stderr to `stderr` when it is a pipe,
+    /// else to the terminal too.
+    case terminal(slave: String, hasTerminalInput: Bool, stderr: Int32?)
     /// stdin inherited; stdout and stderr to these pipes.
     case pipes(stdout: Int32, stderr: Int32)
 }
@@ -88,18 +89,38 @@ enum ChildProcess {
         defer { posix_spawn_file_actions_destroy(&actions) }
         var flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK
         switch stdio {
-        case .terminal(let slave, let stderr):
+        case .terminal(let slave, let hasTerminalInput, let stderr):
             flags |= POSIX_SPAWN_SETSID
             argv = [executablePath(), RunCommand.attachTerminal] + argv
-            posix_spawn_file_actions_addopen(&actions, 0, slave, O_RDWR, 0)
-            posix_spawn_file_actions_adddup2(&actions, 0, 1)
-            posix_spawn_file_actions_adddup2(&actions, stderr ?? 0, 2)
+            if hasTerminalInput {
+                posix_spawn_file_actions_addopen(&actions, 0, slave, O_RDWR, 0)
+                posix_spawn_file_actions_adddup2(&actions, 0, 1)
+            } else {
+                posix_spawn_file_actions_addinherit_np(&actions, 0)
+                posix_spawn_file_actions_addopen(&actions, 1, slave, O_RDWR, 0)
+            }
+            posix_spawn_file_actions_adddup2(&actions, stderr ?? 1, 2)
         case .pipes(let stdout, let stderr):
             posix_spawn_file_actions_addinherit_np(&actions, 0)
             posix_spawn_file_actions_adddup2(&actions, stdout, 1)
             posix_spawn_file_actions_adddup2(&actions, stderr, 2)
         }
         return try start(argv, environment: environment.pointers, actions: &actions, flags: flags)
+    }
+
+    /// Starts `argv` in a process group of its own, with this process's descriptors and environment (the terminal
+    /// supervisor's program).
+    static func spawnInOwnGroup(_ argv: [String]) throws(SpawnFailure) -> pid_t {
+        var actions: posix_spawn_file_actions_t?
+        posix_spawn_file_actions_init(&actions)
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        var pointers: [UnsafeMutablePointer<CChar>?] = []
+        var cursor = environ
+        while let entry = cursor.pointee {
+            pointers.append(entry)
+            cursor += 1
+        }
+        return try start(argv, environment: pointers + [nil], actions: &actions, flags: POSIX_SPAWN_SETPGROUP)
     }
 
     /// This binary's own path, for the terminal step (`RunCommand.attachTerminal`).
@@ -130,7 +151,8 @@ enum ChildProcess {
         var attributes: posix_spawnattr_t?
         posix_spawnattr_init(&attributes)
         defer { posix_spawnattr_destroy(&attributes) }
-        posix_spawnattr_setflags(&attributes, Int16(flags))
+        posix_spawnattr_setflags(
+            &attributes, Int16(flags | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
         var defaults = sigset_t()
         sigemptyset(&defaults)
         for signal in resetSignals { sigaddset(&defaults, signal) }

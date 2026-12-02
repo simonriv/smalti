@@ -87,6 +87,26 @@ struct RunReferencesTests {
         )
     }
 
+    /// Review 1 (I6): the `.env*` of a worktree's own top level, not the main checkout's.
+    @Test func theCheckoutRootIsTheNearestGitEntry() throws {
+        try FileManager.default.createDirectory(at: root.appending(path: ".git"), withIntermediateDirectories: true)
+        let worktree = root.appending(path: "wt")
+        try FileManager.default.createDirectory(
+            at: worktree.appending(path: "apps/web"), withIntermediateDirectories: true)
+        try Data("gitdir: ../.git/worktrees/wt\n".utf8).write(to: worktree.appending(path: ".git"))
+
+        #expect(
+            CheckoutRoot.of(worktree.appending(path: "apps/web").path, files: CLITreeFiles())
+                == CLITreeFiles().realPath(worktree.path))
+        #expect(CheckoutRoot.of(app.path, files: CLITreeFiles()) == CLITreeFiles().realPath(root.path))
+    }
+
+    @Test func outsideGitTheCheckoutRootIsTheFolder() throws {
+        let lone = try RunHarness.temporaryDirectory()
+
+        #expect(CheckoutRoot.of(lone.path, files: CLITreeFiles()) == CLITreeFiles().realPath(lone.path))
+    }
+
     @Test func optionsBeforeTheProgram() throws {
         let options = try RunOptions.parse([
             "--env", "production", "--env-file", "a", "--env-file", "b", "npm", "run", "--env", "x",
