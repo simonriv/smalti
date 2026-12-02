@@ -46,6 +46,10 @@ struct ReviewDraftTests {
         #expect(object?["end"] as? Int == 4)
     }
 
+    @Test func changedFileIsTextUnlessSaid() {
+        #expect(ChangedFile(path: "a", status: .modified).isBinary == false)
+    }
+
     @Test func emptyChangeSetIsEmpty() {
         let set = ReviewChangeSet(
             root: "/r", headBranch: "x", baseBranch: "main", baseRevision: "a", headRevision: "a", files: [],

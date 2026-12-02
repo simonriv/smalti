@@ -512,6 +512,99 @@ struct IntegrationReviewsTests {
         #expect(replies.all.isEmpty)
     }
 
+    // MARK: - Mutation (review 1)
+
+    @Test func lateSubmitWithoutBeingToldWaitsForTheAgent() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        reviews.expire(now: t0.addingTimeInterval(600))
+
+        reviews.submit(id)
+
+        #expect(!log.items.contains { if case .deliver = $0 { true } else { false } })
+    }
+
+    @Test func anotherPanesReviewIsNotThisPanes() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        _ = await waitingReview(reviews, replies: replies)
+
+        #expect(reviews.pending(in: PaneID()) == nil)
+    }
+
+    @Test func nothingIsPendingBeforeGitAnswers() {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        changes.set(.success(Self.changeSet()), for: "/repo")
+
+        _ = reviews.takes(request(replies: replies))
+
+        #expect(reviews.allPending.isEmpty)
+        #expect(reviews.pending(in: pane) == nil)
+    }
+
+    @Test func selfReviewIsTakenSoNothingElseAnswers() async {
+        let replies = ReplyLog()
+
+        #expect(await take(request("smalti review approve --id 1", replies: replies), in: reviews()))
+    }
+
+    @Test func joiningCommandIsTaken() async {
+        let first = ReplyLog()
+        let reviews = reviews()
+        _ = await waitingReview(reviews, replies: first)
+
+        #expect(await take(request("gh pr merge 1", replies: ReplyLog()), in: reviews))
+    }
+
+    @Test func unknownIdDecidesNothing() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        _ = await waitingReview(reviews, replies: replies)
+
+        reviews.approve(UUID())
+
+        #expect(replies.all.isEmpty)
+    }
+
+    @Test func approvingDropsTheDraft() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+
+        reviews.approve(id)
+
+        #expect(drafts.removed == [id])
+    }
+
+    @Test func unreadableDraftIsDropped() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        drafts.readFailure = .unreadable(path: "/d.json", reason: "JSON")
+
+        reviews.submit(id)
+
+        #expect(drafts.removed == [id])
+    }
+
+    @Test func writtenOverflowDropsTheDraft() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        drafts.drafts[id] = ReviewDraft(
+            id: id,
+            comments: (1...300).map {
+                ReviewComment(
+                    path: "f\($0)", side: .head, lines: 1...1, quote: [], text: String(repeating: "x", count: 1_000))
+            })
+
+        reviews.submit(id)
+
+        #expect(drafts.removed == [id])
+    }
+
     // MARK: - Things going away
 
     @Test func cancelledHookClosesTheReview() async {

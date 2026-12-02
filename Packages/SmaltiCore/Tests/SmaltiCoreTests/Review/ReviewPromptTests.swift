@@ -78,6 +78,12 @@ struct ReviewPromptTests {
         #expect(compose([comment]).text.hasSuffix("1. a.swift, línea 3\n   uno \"dos\"\n   tres"))
     }
 
+    @Test func blankLinesInACommentStay() {
+        let comment = ReviewComment(path: "a.swift", side: .head, lines: 3...3, quote: [], text: "uno\n\ndos")
+
+        #expect(compose([comment]).text.hasSuffix("   uno\n   \n   dos"))
+    }
+
     @Test func commentsAreOrderedByPathThenLine() {
         let comments = [
             ReviewComment(path: "b", side: .head, lines: 1...1, quote: [], text: "b1"),
