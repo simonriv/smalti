@@ -142,3 +142,10 @@ struct ArchiveNotFoundTests {
         #expect(SessionArchiveError.notFound(name: "web").summary(.english) == "web: not found")
     }
 }
+
+@Suite("Review texts in both languages")
+struct ReviewTextsCatalogTests {
+    @Test func catalogsMatch() {
+        #expect(TextCatalogAudit.problems(spanish: ReviewTexts.spanish, english: ReviewTexts.english).isEmpty)
+    }
+}
