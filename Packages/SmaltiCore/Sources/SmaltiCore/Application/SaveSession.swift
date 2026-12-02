@@ -24,6 +24,8 @@ public struct SaveSession {
     private let archive: any SessionArchive
     private let transcripts: any PaneTranscripts
     private let scrollback: any ScrollbackSource
+    /// F11: what a pane printed passes the vault's masker before it is kept; identity when there is no vault.
+    public var mask: @Sendable (String) -> String = { $0 }
 
     public init(archive: any SessionArchive, transcripts: any PaneTranscripts, scrollback: any ScrollbackSource) {
         self.archive = archive
@@ -60,7 +62,8 @@ public struct SaveSession {
     /// Lines kept, or `nil` when the pane's scrollback could not be read or kept.
     private func keepScrollback(of pane: PaneID) -> Int? {
         do {
-            let text = try scrollback.scrollback(of: pane, lastLines: Self.scrollbackLineLimit)
+            let read = try scrollback.scrollback(of: pane, lastLines: Self.scrollbackLineLimit)
+            let text = Scrollback(text: mask(read.text), format: read.format)
             try transcripts.keep(text, for: pane)
             return text.lineCount
         } catch {

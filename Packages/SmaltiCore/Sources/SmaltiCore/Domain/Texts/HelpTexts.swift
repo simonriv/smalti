@@ -21,6 +21,8 @@ public struct HelpTexts: Sendable, Equatable {
     public let confirmClose: String
     /// F7.7: what leaves the Mac and what stays, one sentence per line.
     public let privacyLines: [String]
+    /// F11: how `smalti run` works and where a reference is not replaced (spec F11 «Riesgos»).
+    public let vaultLines: [String]
     public let commands: CommandTexts
 
     public static let spanish = HelpTexts(
@@ -28,6 +30,7 @@ public struct HelpTexts: Sendable, Equatable {
         sections: [
             .windows: "Ventanas y workspaces", .panes: "Paneles", .terminal: "Terminal", .search: "Buscar",
             .tiling: "Tiling", .agents: "Agentes y observatorio", .processes: "Procesos y puertos",
+            .vault: "Baúl de secretos",
             .prompt: "En el prompt", .mouse: "Ratón",
             .configuration: "Configuración y ayuda", .privacy: "Privacidad",
         ],
@@ -60,6 +63,12 @@ public struct HelpTexts: Sendable, Equatable {
             "Si instalas claudecode.nvim, lazy.nvim lo descarga de GitHub la próxima vez que abras Neovim.",
             "Reportar un problema abre GitHub en tu navegador: nada se envía hasta que lo publicas.",
         ],
+        vaultLines: [
+            "smalti run -- npm test pone los valores del baúl en el entorno de ese proceso y los enmascara en su salida.",
+            "Docker Compose lee env_file sin mirar el entorno: usa environment: [DATABASE_URL] y lanza con smalti run.",
+            "dotenv con override: true y dotenv_values() leen el archivo y verían la referencia smalti://…",
+            "Desde el sandbox de un agente smalti run no llega a Smalti: en Claude Code, permite allowUnixSockets.",
+        ],
         commands: .spanish)
 
     public static let english = HelpTexts(
@@ -67,6 +76,7 @@ public struct HelpTexts: Sendable, Equatable {
         sections: [
             .windows: "Windows and Workspaces", .panes: "Panes", .terminal: "Terminal", .search: "Find",
             .tiling: "Tiling", .agents: "Agents and Observatory", .processes: "Processes and Ports",
+            .vault: "Secrets Vault",
             .prompt: "At the Prompt", .mouse: "Mouse",
             .configuration: "Configuration and Help", .privacy: "Privacy",
         ],
@@ -98,10 +108,16 @@ public struct HelpTexts: Sendable, Equatable {
             "If you install claudecode.nvim, lazy.nvim downloads it from GitHub the next time you open Neovim.",
             "Reporting a problem opens GitHub in your browser: nothing is sent until you post it.",
         ],
+        vaultLines: [
+            "smalti run -- npm test puts the vault’s values in that process’s environment and masks them in its output.",
+            "Docker Compose reads env_file without looking at the environment: use environment: [DATABASE_URL] and launch with smalti run.",
+            "dotenv with override: true and dotenv_values() read the file and would see the smalti://… reference.",
+            "From an agent’s sandbox smalti run cannot reach Smalti: in Claude Code, allow allowUnixSockets.",
+        ],
         commands: .english)
 }
 
 /// The help view's sections, in order.
 public enum HelpSectionID: CaseIterable, Hashable, Sendable {
-    case windows, panes, terminal, search, tiling, agents, processes, prompt, mouse, configuration, privacy
+    case windows, panes, terminal, search, tiling, agents, processes, vault, prompt, mouse, configuration, privacy
 }

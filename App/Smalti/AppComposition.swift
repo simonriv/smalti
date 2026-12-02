@@ -48,7 +48,10 @@ final class AppComposition {
     private var configFile: URL?
     private var mainMenu: MainMenu?
     private let secureInput = SecureInput()
-    private let diagnostics: any DiagnosticLog = OSLogDiagnostics(subsystem: AppIdentity.current.bundleIdentifier)
+    /// F11: what the vault knows, for everything Smalti keeps or shows (scrollback, timeline, Observatory, logs).
+    private let secretMasker = SharedSecretMasker()
+    private lazy var diagnostics: any DiagnosticLog = OSLogDiagnostics(
+        subsystem: AppIdentity.current.bundleIdentifier, mask: { [secretMasker] in secretMasker.masked($0) })
     /// ⌘+ ⌘− ⌘0 over `font_size`, for every pane of every window (F4.5).
     private var fontScale = FontScale(base: 13)
     private var stateDirectoryForTests: String?
@@ -284,7 +287,9 @@ final class AppComposition {
         startVault(startup, cli: endpoints?.cli)
         if let inputSocket { startInput(on: inputSocket, settings: inputSettings, startup: startup, engine: engine) }
         startObservatory(startup, controller: controller)
-        let keeper = SessionKeeper(save: SaveSession(archive: archive, transcripts: archive, scrollback: engine))
+        var save = SaveSession(archive: archive, transcripts: archive, scrollback: engine)
+        save.mask = { [secretMasker] in secretMasker.masked($0) }
+        let keeper = SessionKeeper(save: save)
         // The window in front at the time reports it: the first one may be closed by then.
         keeper.onFailure = { [weak self] reason in self?.controller?.report(.sessionSaveFailed(reason)) }
         keeper.editorPositions = { [weak self] in await self?.editorPositions() ?? [:] }
@@ -918,7 +923,7 @@ final class AppComposition {
     /// F9: each window gets its own timeline use cases; they read only while its timeline is open.
     private func timelineServices() -> TimelineServices {
         let sources = timelineSources
-        let policy = VerbatimText()
+        let policy = MaskedText { [secretMasker] in secretMasker.masker }
         return TimelineServices(
             make: {
                 TimelineController.Dependencies(
@@ -1033,7 +1038,7 @@ final class AppComposition {
         let transcripts = ClaudeTranscripts(claudeHome: settings.claudeHome, indexFile: indexFile, now: { .now })
         self.transcripts = transcripts
         let sources = ObservatorySources(
-            transcripts: transcripts,
+            transcripts: MaskedTranscripts(transcripts, mask: { [secretMasker] in secretMasker.masked($0) }),
             live: ClaudeSessionRegistry(claudeHome: settings.claudeHome),
             localModels: OllamaLocalModels(baseURL: settings.ollamaURL), system: DarwinSystemMetrics(),
             catalog: startup.initial.config.observatory.catalog,
@@ -1258,7 +1263,11 @@ final class AppComposition {
         let session = VaultSession(
             key: Self.vaultKey(settings), store: SealedVaultFile(directory: directory),
             settings: startup.initial.config.vault, now: { .now },
-            didRead: { [weak self] vault in self?.vault?.vaultRead(vault, fingerprints: fingerprints) })
+            didRead: { [weak self] vault in
+                guard let self, let coordinator = self.vault else { return }
+                coordinator.vaultRead(vault, fingerprints: fingerprints)
+                secretMasker.replace(with: coordinator.masker)
+            })
         let initialSettings = startup.initial.config.vault
         let audit = FileVaultAudit(file: directory.appending(path: "audit.jsonl"), now: { .now })
         let resolve = ResolveSecrets(

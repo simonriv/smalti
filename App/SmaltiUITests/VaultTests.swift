@@ -355,4 +355,31 @@ final class VaultTests: SmaltiUITestCase {
             (app.element("smalti.statusBar").value as? String ?? "").contains("copia de recuperación"),
             "the reminder is shown once")
     }
+
+    // MARK: - Masking (T14)
+
+    /// Every saved scrollback of this launch, decompressed.
+    private func savedScrollback() -> String {
+        let folder = app.stateDirectory.appending(path: "scrollback")
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.compactMap { file in
+            (try? (Data(contentsOf: file) as NSData).decompressed(using: .lzfse)).map {
+                String(decoding: $0 as Data, as: UTF8.self)
+            }
+        }.joined(separator: "\n")
+    }
+
+    func testSavedScrollbackIsMasked() throws {
+        try launchSmalti()
+        openPanel()
+        app.typeKey(.escape, modifierFlags: [])
+
+        app.run("echo printed-\(Self.value)")
+        app.typeKey("q", modifierFlags: .command)
+
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+        let saved = savedScrollback()
+        XCTAssertTrue(saved.contains("printed-smalti://default/KEY"), saved)
+        XCTAssertFalse(saved.contains(Self.value), "the value reached the saved scrollback")
+    }
 }
