@@ -19,6 +19,7 @@ enum TOMLConfigParser {
         static let extras = "extras"
         static let guards = "guards"
         static let review = "review"
+        static let vault = "vault"
         static let keyboard = "keyboard"
     }
 
@@ -42,7 +43,7 @@ enum TOMLConfigParser {
         let (root, ignored) = try versionedRoot(text, file: file)
         try root.rejectUnknownKeys(allowed: [
             versionKey, Table.appearance, Table.tiling, Table.shell, Table.keys, Table.observatory, Table.input,
-            Table.window, prompt, Table.preview, Table.extras, Table.guards, Table.review, Table.keyboard,
+            Table.window, prompt, Table.preview, Table.extras, Table.guards, Table.review, Table.vault, Table.keyboard,
         ])
         var config = SmaltiConfig.defaults
         try readLook(root, into: &config, scope: .config)
@@ -72,6 +73,9 @@ enum TOMLConfigParser {
         }
         if let section = try root.section(Table.review) {
             config.review = try ReviewReader.read(section)
+        }
+        if let section = try root.section(Table.vault) {
+            config.vault = try VaultReader.read(section)
         }
         if let section = try root.section(Table.keyboard) {
             try section.rejectUnknownKeys(allowed: ["option_as_meta"])

@@ -73,6 +73,8 @@ public struct SmaltiConfig: Equatable, Sendable {
     public var guards = GuardSettings.standard
     /// F10: the optional review before integrating.
     public var review = ReviewSettings.standard
+    /// F11: the secrets vault.
+    public var vault = VaultSettings.standard
     /// F7.7 `[keyboard] option_as_meta`.
     public var optionAsMeta = OptionAsMeta.auto
 
