@@ -2,6 +2,14 @@ import Darwin
 import Foundation
 
 let arguments = Array(CommandLine.arguments.dropFirst())
+if arguments.first == RunCommand.attachTerminal {
+    // F11: internal step of `smalti run`'s child; see `RunCommand.attachTerminalAndBecome`.
+    RunCommand.attachTerminalAndBecome(Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment)
+}
+if arguments.first == "run" {
+    // F11: before anything reads stdin, which belongs to the child.
+    RunCommand.run(Array(arguments.dropFirst()), environment: ProcessInfo.processInfo.environment)
+}
 if arguments.first == "img" {
     let code = await ImageCommand.run(
         Array(arguments.dropFirst()), in: FileManager.default.currentDirectoryPath, terminal: StandardTerminal())

@@ -156,6 +156,16 @@ struct VaultTextsCatalogTests {
         #expect(TextCatalogAudit.problems(spanish: VaultTexts.spanish, english: VaultTexts.english).isEmpty)
     }
 
+    @Test func runNamesTheMissingProgram() {
+        #expect(VaultTexts.spanish.runNotFound(["program": "nope"]) == "smalti: no se encontró nope.")
+        #expect(VaultTexts.english.runNotFound(["program": "nope"]) == "smalti: nope was not found.")
+    }
+
+    @Test func runUsageShowsTheSyntax() {
+        #expect(VaultTexts.english.runUsage.contains("smalti run [--env <"))
+        #expect(VaultTexts.spanish.runUsage.contains("smalti run [--env <"))
+    }
+
     @Test func languagePicksItsCatalog() {
         #expect(VaultTexts.texts(.english) == .english)
         #expect(VaultTexts.texts(.spanish) == .spanish)

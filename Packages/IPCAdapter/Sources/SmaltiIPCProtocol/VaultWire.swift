@@ -30,15 +30,19 @@ public enum VaultWire {
         /// Variable name → value in base64.
         public let values: [String: String]?
         public let error: String?
+        /// What the error is about: the missing references, the clashing variables or the cause. Never a value.
+        public let detail: [String]?
 
         public init(values: [String: [UInt8]]) {
             self.values = values.mapValues { Data($0).base64EncodedString() }
             error = nil
+            detail = nil
         }
 
-        public init(error: String) {
+        public init(error: String, detail: [String]? = nil) {
             values = nil
             self.error = error
+            self.detail = detail
         }
 
         public func decodedValues() -> [String: [UInt8]]? {
@@ -52,7 +56,7 @@ public enum VaultWire {
         }
 
         public var description: String {
-            if let error { return "VaultWire.Response(error: \(error))" }
+            if let error { return "VaultWire.Response(error: \(error), detail: \(detail ?? []))" }
             return "VaultWire.Response(values for: \((values ?? [:]).keys.sorted()))"
         }
 

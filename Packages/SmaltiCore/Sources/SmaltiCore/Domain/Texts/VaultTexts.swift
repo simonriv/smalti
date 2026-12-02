@@ -17,6 +17,8 @@ public struct VaultTexts: Sendable, Equatable {
     public let runUntrusted: String
     public let runDisabled: TextTemplate
     public let runFailed: TextTemplate
+    public let runNotFound: TextTemplate
+    public let runUsage: String
     /// The migration's confirmation and outcome.
     public let gitHistoryWarning: String
     public let tooShortWarning: PluralText
@@ -48,6 +50,8 @@ public struct VaultTexts: Sendable, Equatable {
         runUntrusted: "smalti: Smalti solo entrega secretos al comando smalti de su propia app.",
         runDisabled: "smalti: el baúl está desactivado ([vault] enabled = false); {references} no se resolvió.",
         runFailed: "smalti: no se pudo leer el baúl: {cause}.",
+        runNotFound: "smalti: no se encontró {program}.",
+        runUsage: "uso: smalti run [--env <entorno>] [--env-file <archivo>]… [--] <programa> [argumentos…]",
         gitHistoryWarning:
             "Este archivo está en el historial de git: los valores siguen en .git. Cambia esas credenciales.",
         tooShortWarning: PluralText(
@@ -88,6 +92,8 @@ public struct VaultTexts: Sendable, Equatable {
         runUntrusted: "smalti: Smalti only hands secrets to the smalti command of its own app.",
         runDisabled: "smalti: the vault is turned off ([vault] enabled = false); {references} was not resolved.",
         runFailed: "smalti: the vault could not be read: {cause}.",
+        runNotFound: "smalti: {program} was not found.",
+        runUsage: "usage: smalti run [--env <environment>] [--env-file <file>]… [--] <program> [arguments…]",
         gitHistoryWarning: "This file is in git's history: the values are still in .git. Rotate those credentials.",
         tooShortWarning: PluralText(
             one: "{names} is too short to be masked in the output.",

@@ -125,6 +125,7 @@ struct VaultRequestTests {
 
         let (fd, response) = await answer.value
         #expect(response?.error == "missing")
+        #expect(response?.detail == ["smalti://prod/DB"])
         #expect(response?.values == nil)
         try finish(fd, with: nil)
     }

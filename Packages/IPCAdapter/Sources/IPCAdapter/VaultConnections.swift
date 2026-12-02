@@ -128,7 +128,9 @@ struct VaultDelivery: Sendable {
         let call = VaultCall(id: id, info: info) { result in
             switch result {
             case .success(let values): waiter.resolve(VaultWire.Response(values: values))
-            case .failure(let error): waiter.resolve(VaultWire.Response(error: ResolveSecrets.code(of: error)))
+            case .failure(let error):
+                waiter.resolve(
+                    VaultWire.Response(error: ResolveSecrets.code(of: error), detail: Self.detail(of: error)))
             }
         }
         if case .terminated = calls.yield(call) {
@@ -147,6 +149,15 @@ struct VaultDelivery: Sendable {
                         VaultRunEnd(exitStatus: $0.exitStatus, signal: $0.signal, replacements: $0.replacements)
                     }
                 ))
+        }
+    }
+
+    private static func detail(of error: VaultError) -> [String]? {
+        switch error {
+        case .missing(let references): references.map(\.text)
+        case .conflict(let variables), .valuesStillInFile(let variables): variables
+        case .unreadable(let operation, let cause): [operation, cause]
+        default: nil
         }
     }
 
