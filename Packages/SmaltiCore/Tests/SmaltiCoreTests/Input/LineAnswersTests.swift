@@ -83,7 +83,9 @@ struct LineAnswersTests {
             request("git s"), pane: HistoryFixture.pane,
             channel: LineChannel(send: { outbox.messages.append($0) }, isLatest: { _ in true }))
 
-        #expect(ContinuousClock.now - start < .milliseconds(200))
+        // The highlight waits 400 ms: anything clearly below says `answer` did not wait for it (300 ms leaves room for a
+        // loaded machine; 200 ms flaked under full-suite load during F10).
+        #expect(ContinuousClock.now - start < .milliseconds(300))
         #expect(outbox.messages.first == .suggest(seq: 7, "tatus"))
     }
 }

@@ -301,7 +301,12 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
             entries[index].review = review.expired()
             onChange?(.expired(entries[index].review))
         }
-        return entries.filter { $0.isReady && !$0.review.isExpired }.map(\.review.deadline).min()
+        return nextDeadline
+    }
+
+    /// The nearest deadline of a review the guard still waits on, for the app's timer.
+    public var nextDeadline: Date? {
+        entries.filter { $0.isReady && !$0.review.isExpired }.map(\.review.deadline).min()
     }
 
     public func agentWaiting(in pane: PaneID) {

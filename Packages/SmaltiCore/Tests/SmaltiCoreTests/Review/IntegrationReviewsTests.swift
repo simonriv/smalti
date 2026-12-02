@@ -272,6 +272,24 @@ struct IntegrationReviewsTests {
         #expect(reviews.pending(in: pane)?.id == id)
     }
 
+    @Test func nextDeadlineIsTheOpenReviewsOne() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        _ = await waitingReview(reviews, replies: replies)
+
+        #expect(reviews.nextDeadline == t0.addingTimeInterval(600))
+    }
+
+    @Test func expiredReviewHasNoDeadline() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        _ = await waitingReview(reviews, replies: replies)
+
+        reviews.expire(now: t0.addingTimeInterval(600))
+
+        #expect(reviews.nextDeadline == nil)
+    }
+
     @Test func beforeTheDeadlineNothingExpires() async {
         let replies = ReplyLog()
         let reviews = reviews()
