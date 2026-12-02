@@ -576,18 +576,18 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] `docs/plans/F10-revision.md`
 
 #### Bloque 1 · Dominio
-- [ ] T1 · `[review]` en la configuración
-- [ ] T2 · `IntegrationCommands`
-- [ ] T3 · Comentarios, cambios y prompt
-- [ ] T4 · `IntegrationReviews` y el enganche con la guardia
-- [ ] T5 · Escribir en el panel de Claude
+- [x] T1 · `[review]` en la configuración
+- [x] T2 · `IntegrationCommands`
+- [x] T3 · Comentarios, cambios y prompt
+- [x] T4 · `IntegrationReviews` y el enganche con la guardia
+- [x] T5 · Escribir en el panel de Claude
 #### Bloque 2 · Adaptadores
-- [ ] T6 · `GitReviewChanges`
-- [ ] T7 · Borrador, IPC y `smalti review`
-- [ ] T8 · `review.lua` y su manifiesto
-- [ ] Revisión intermedia 1 + mutación
+- [x] T6 · `GitReviewChanges`
+- [x] T7 · Borrador, IPC y `smalti review`
+- [x] T8 · `review.lua` y su manifiesto
+- [x] Revisión intermedia 1 (1 crítico, 5 importantes, 7 menores, corregidos) + mutación 86,6 % (11 sobrevivientes muertos y verificados a mano)
 #### Bloque 3 · App
-- [ ] T9 · Composición y panel de revisión
+- [x] T9 · Composición y panel de revisión
 - [ ] T10 · Tarjeta, atajos, notificación y ⌘K
 - [ ] T11 · De punta a punta, plazo, textos y documentos
 - [ ] Revisión intermedia 2 + regresión + mutación
