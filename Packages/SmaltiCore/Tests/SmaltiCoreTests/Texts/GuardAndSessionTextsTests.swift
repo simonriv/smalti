@@ -149,3 +149,15 @@ struct ReviewTextsCatalogTests {
         #expect(TextCatalogAudit.problems(spanish: ReviewTexts.spanish, english: ReviewTexts.english).isEmpty)
     }
 }
+
+@Suite("Vault texts in both languages")
+struct VaultTextsCatalogTests {
+    @Test func catalogsMatch() {
+        #expect(TextCatalogAudit.problems(spanish: VaultTexts.spanish, english: VaultTexts.english).isEmpty)
+    }
+
+    @Test func languagePicksItsCatalog() {
+        #expect(VaultTexts.texts(.english) == .english)
+        #expect(VaultTexts.texts(.spanish) == .spanish)
+    }
+}

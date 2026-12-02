@@ -1,0 +1,78 @@
+import Foundation
+
+/// What the migration's confirmation shows (spec F11): names, never values.
+public struct MigrationPreview: Equatable, Sendable {
+    public let path: String
+    public let project: ProjectKey
+    public let environment: VaultEnvironment
+    /// What would move to the vault, sorted.
+    public let names: [SecretName]
+    /// Values that use `$NAME`: they stay in the file.
+    public let expansions: [SecretName]
+    /// Values shorter than `SecretVariants.minimumLength`: stored, but they cannot be masked.
+    public let tooShort: [SecretName]
+    public let isInGitHistory: Bool
+    let bytes: [UInt8]
+}
+
+/// Moves a `.env`'s values to the vault and leaves references in the file (spec F11, C2). The order never loses a
+/// secret: check the rewrite → write and verify the vault → write the file → read it back. A failure before the
+/// file is written leaves it untouched.
+@MainActor
+public final class MigrateEnvFile {
+    private let session: VaultSession
+    private let files: any EnvFiles
+    private let now: () -> Date
+
+    public init(session: VaultSession, files: any EnvFiles, now: @escaping () -> Date) {
+        self.session = session
+        self.files = files
+        self.now = now
+    }
+
+    public func preview(file path: String, project: ProjectKey) throws(VaultError) -> MigrationPreview {
+        let bytes = try files.read(path)
+        let fileName = String(path.split(separator: "/").last ?? "")
+        guard let environment = EnvFileKind.environment(forFileNamed: fileName),
+            let plan = EnvMigration.plan(
+                file: EnvFile(bytes: bytes), fileName: fileName, excluding: [], environment: nil)
+        else { throw .unreadable(operation: "migrate \(path)", cause: "not a .env with secrets") }
+        let entries = EnvFile(bytes: bytes).entries
+        let expansions = Set(entries.filter { $0.usesExpansion && $0.reference == nil }.map(\.name))
+        return MigrationPreview(
+            path: path, project: project, environment: environment, names: plan.secrets.keys.sorted(),
+            expansions: expansions.sorted(),
+            tooShort: plan.secrets.filter { $0.value.utf8.count < SecretVariants.minimumLength }.keys.sorted(),
+            isInGitHistory: files.isInGitHistory(path), bytes: bytes)
+    }
+
+    /// Returns how many secrets moved.
+    public func run(
+        _ preview: MigrationPreview, excluding excluded: Set<SecretName>, environment: VaultEnvironment?,
+        reason: String
+    ) async throws(VaultError) -> Int {
+        let current = try files.read(preview.path)
+        guard current == preview.bytes else { throw .fileChanged(preview.path) }
+        let fileName = String(preview.path.split(separator: "/").last ?? "")
+        guard
+            let plan = EnvMigration.plan(
+                file: EnvFile(bytes: current), fileName: fileName, excluding: excluded,
+                environment: environment ?? preview.environment)
+        else { throw .unreadable(operation: "migrate \(preview.path)", cause: "not a .env") }
+        let leftovers = plan.leftovers(in: plan.rewritten)
+        guard leftovers.isEmpty else { throw .valuesStillInFile(leftovers.map(\.raw)) }
+        let date = now()
+        try await session.update(reason: reason) { vault in
+            for (name, value) in plan.secrets {
+                let reference = SecretReference(environment: plan.environment, name: name)
+                vault.set(Array(value.utf8), for: reference, in: preview.project, at: date)
+            }
+        }
+        try files.write(plan.rewritten, to: preview.path)
+        let written = try files.read(preview.path)
+        guard written == plan.rewritten, plan.leftovers(in: written).isEmpty else {
+            throw .unreadable(operation: "verify \(preview.path)", cause: "the file does not hold the references")
+        }
+        return plan.secrets.count
+    }
+}

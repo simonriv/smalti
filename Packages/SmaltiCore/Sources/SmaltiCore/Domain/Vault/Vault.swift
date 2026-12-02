@@ -70,6 +70,23 @@ public struct Vault: Equatable, Codable, Sendable {
         }
     }
 
+    /// Takes every record of `other` that is newer than (or missing from) this vault; returns how many it took.
+    @discardableResult
+    public mutating func merge(_ other: Vault) -> Int {
+        var taken = 0
+        for (project, environments) in other.projects {
+            for (environment, secrets) in environments {
+                for (name, record) in secrets {
+                    let current = projects[project]?[environment]?[name]
+                    guard current.map({ $0.changedAt < record.changedAt }) ?? true else { continue }
+                    projects[project, default: [:]][environment, default: [:]][name] = record
+                    taken += 1
+                }
+            }
+        }
+        return taken
+    }
+
     /// Every value with the reference that replaces it, for the masker.
     public var maskable: [(value: [UInt8], replacement: String)] {
         projects.values.flatMap { environments in
@@ -100,4 +117,10 @@ public enum VaultError: Error, Equatable, Sendable {
     case tampered
     /// Recovery copy with the wrong passphrase.
     case wrongPassphrase
+    /// A recovery passphrase shorter than `RecoveryCopy.minimumPassphraseLength`.
+    case weakPassphrase
+    /// A migration would leave these values in the file (in a comment, for instance).
+    case valuesStillInFile([String])
+    /// The `.env` changed between the confirmation and the migration.
+    case fileChanged(String)
 }

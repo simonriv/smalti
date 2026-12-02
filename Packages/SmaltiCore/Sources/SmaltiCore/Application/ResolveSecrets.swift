@@ -111,6 +111,9 @@ public final class ResolveSecrets {
         case .unreadable: "unreadable"
         case .tampered: "tampered"
         case .wrongPassphrase: "wrongPassphrase"
+        case .weakPassphrase: "weakPassphrase"
+        case .valuesStillInFile: "valuesStillInFile"
+        case .fileChanged: "fileChanged"
         }
     }
 }

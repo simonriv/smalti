@@ -22,3 +22,18 @@ public protocol VaultAudit: AnyObject {
     func append(_ entry: VaultAuditEntry) throws(VaultError)
     func entries(for project: ProjectKey) -> [VaultAuditEntry]
 }
+
+/// Port (F11): the project's `.env` files. Writes are atomic and keep the file's permissions.
+@MainActor
+public protocol EnvFiles: AnyObject {
+    func read(_ path: String) throws(VaultError) -> [UInt8]
+    func write(_ bytes: [UInt8], to path: String) throws(VaultError)
+    /// Whether git ever committed this path (its values would still be in `.git`).
+    func isInGitHistory(_ path: String) -> Bool
+}
+
+/// Port (F11): the recovery copy's encryption with a passphrase the user chooses.
+public protocol RecoveryCipher: Sendable {
+    func seal(_ vault: Vault, passphrase: String) throws(VaultError) -> [UInt8]
+    func open(_ bytes: [UInt8], passphrase: String) throws(VaultError) -> Vault
+}

@@ -111,3 +111,51 @@ public final class InMemoryVaultAudit: VaultAudit {
 
     public func entries(for project: ProjectKey) -> [VaultAuditEntry] { all.filter { $0.project == project } }
 }
+
+/// `EnvFiles` in memory: files by path, a set of paths git has seen, and a failure to inject on the next write.
+@MainActor
+public final class InMemoryEnvFiles: EnvFiles {
+    public var files: [String: [UInt8]] = [:]
+    public var inGitHistory: Set<String> = []
+    public var failNextWrite = false
+    public var writeCount = 0
+
+    public init() {}
+
+    public func read(_ path: String) throws(VaultError) -> [UInt8] {
+        guard let bytes = files[path] else { throw .unreadable(operation: "read \(path)", cause: "no such file") }
+        return bytes
+    }
+
+    public func write(_ bytes: [UInt8], to path: String) throws(VaultError) {
+        if failNextWrite {
+            failNextWrite = false
+            throw .unreadable(operation: "write \(path)", cause: "injected")
+        }
+        files[path] = bytes
+        writeCount += 1
+    }
+
+    public func isInGitHistory(_ path: String) -> Bool { inGitHistory.contains(path) }
+}
+
+/// `RecoveryCipher` that "seals" with the passphrase as a prefix: enough to test the merge and the wrong passphrase.
+public struct FakeRecoveryCipher: RecoveryCipher {
+    public init() {}
+
+    public func seal(_ vault: Vault, passphrase: String) throws(VaultError) -> [UInt8] {
+        let body: [UInt8]
+        do { body = Array(try JSONEncoder().encode(vault)) } catch {
+            throw .unreadable(operation: "encode", cause: "\(error)")
+        }
+        return Array(passphrase.utf8) + [0] + body
+    }
+
+    public func open(_ bytes: [UInt8], passphrase: String) throws(VaultError) -> Vault {
+        let prefix = Array(passphrase.utf8) + [0]
+        guard bytes.starts(with: prefix) else { throw .wrongPassphrase }
+        do { return try JSONDecoder().decode(Vault.self, from: Data(bytes.dropFirst(prefix.count))) } catch {
+            throw .tampered
+        }
+    }
+}

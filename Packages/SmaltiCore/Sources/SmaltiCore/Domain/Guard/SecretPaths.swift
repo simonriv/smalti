@@ -17,7 +17,11 @@ public struct SecretPaths: Sendable {
     private static let privateKeyPrefixes = ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"]
     private static let dotFiles: Set<String> = [".netrc", ".pgpass", ".npmrc", ".pypirc"]
     /// Directories and files under the home, relative to it.
-    static let homeDirectories = [".ssh", ".aws", ".config/gcloud", ".kube", ".config/gh", ".railway", ".supabase"]
+    static let homeDirectories = [
+        ".ssh", ".aws", ".config/gcloud", ".kube", ".config/gh", ".railway", ".supabase",
+        // F11: the sealed vault of the daily and the development builds.
+        "Library/Application Support/Smalti/vault", "Library/Application Support/Smalti Dev/vault",
+    ]
     static let homeFiles = [".docker/config.json", ".netrc", ".pgpass", ".npmrc", ".pypirc"]
     /// Names a glob is tried against to decide whether it may reach a secret.
     private static let representativeNames = [
@@ -50,7 +54,7 @@ public struct SecretPaths: Sendable {
     private func isInSecretHomePlace(_ original: String) -> Bool {
         let absolute = original.lowercased()
         let root = home.lowercased()
-        let directories = Self.homeDirectories.map { "\(root)/\($0)" }
+        let directories = Self.homeDirectories.map { "\(root)/\($0.lowercased())" }
         if directories.contains(where: { absolute == $0 || absolute.hasPrefix($0 + "/") }) { return true }
         return Self.homeFiles.contains { absolute == "\(root)/\($0)" }
     }

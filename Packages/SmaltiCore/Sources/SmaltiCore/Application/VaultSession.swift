@@ -64,8 +64,18 @@ public final class VaultSession {
         }
         let result = try change(&vault)
         try store.write(vault, wrappedKey: wrapped, with: key)
+        guard try store.read(with: key) == vault else {
+            throw .unreadable(operation: "verify vault", cause: "what was read back differs from what was written")
+        }
         didRead(vault)
         return result
+    }
+
+    /// Reads with a Touch ID of its own even while the vault is open (revealing a value), without opening it.
+    public func readAuthorized(reason: String) async throws(VaultError) -> Vault {
+        guard !isScreenLocked else { throw .screenLocked }
+        guard let wrapped = try store.wrappedKey() else { return .empty }
+        return try store.read(with: try await key.unwrap(wrapped, reason: reason))
     }
 
     public func close() {
