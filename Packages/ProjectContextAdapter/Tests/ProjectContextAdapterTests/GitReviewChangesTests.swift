@@ -70,7 +70,7 @@ struct ScratchRepo {
     }
 }
 
-@Suite("Review change set from git")
+@Suite("Review change set from git", .serialized)
 struct GitReviewChangesTests {
     private let changes = GitReviewChanges()
 
@@ -249,5 +249,81 @@ struct GitReviewChangesTests {
         #expect(after[.modificationDate] as? Date == before[.modificationDate] as? Date)
         #expect(try repo.git("status", "--porcelain") == statusBefore)
         #expect(try repo.git("stash", "list").isEmpty)
+    }
+}
+
+/// F10 final review (C1, M4): git output that comes back empty or a git that cannot answer is an error, never an
+/// empty change that lets the push through.
+@Suite("Review change set with a git that misbehaves")
+struct GitReviewChangesFailureTests {
+    /// Answers each git call by its subcommand; a missing one fails with exit 1.
+    struct FakeRunner: CommandRunner {
+        let answers: [String: Result<String, CommandError>]
+
+        func run(_ executable: String, _ arguments: [String], in directory: String, timeout: Duration)
+            async throws(CommandError) -> String
+        {
+            let key =
+                arguments.first {
+                    ["rev-parse", "symbolic-ref", "merge-base", "diff", "status", "rev-list"].contains($0)
+                } ?? ""
+            let detail =
+                key == "rev-parse"
+                ? (arguments.last ?? "")
+                : key == "diff" ? (arguments.contains("--numstat") ? "numstat" : "name-status") : ""
+            let result =
+                answers[key + (detail.isEmpty ? "" : " " + detail)] ?? answers[key] ?? .failure(.failed(status: 1))
+            return try result.get()
+        }
+    }
+
+    private static let healthy: [String: Result<String, CommandError>] = [
+        "rev-parse --show-toplevel": .success("/repo\n"), "symbolic-ref": .success("feature/x\n"),
+        "rev-parse refs/heads/main": .success("b0\n"), "rev-parse HEAD": .success("h1\n"),
+        "merge-base": .success("b0\n"), "diff name-status": .success("M\0a.txt\0"), "diff numstat": .success(""),
+        "status": .success(""), "rev-list": .success("1\n"),
+    ]
+
+    private func changes(_ overrides: [String: Result<String, CommandError>]) async throws(ReviewChangesError)
+        -> ReviewChangeSet
+    {
+        let answers = Self.healthy.merging(overrides) { $1 }
+        return try await GitReviewChanges(runner: FakeRunner(answers: answers)).changes(
+            in: "/tmp", baseBranches: ["main"])
+    }
+
+    @Test func healthyGitGivesTheChange() async throws {
+        #expect(try await changes([:]).files.map(\.path) == ["a.txt"])
+    }
+
+    @Test func emptyDiffWithCommitsIsAnError() async {
+        await #expect(throws: ReviewChangesError.self) {
+            try await changes(["diff name-status": .success(""), "rev-list": .success("2\n")])
+        }
+    }
+
+    @Test func emptyDiffWithoutCommitsIsEmpty() async throws {
+        #expect(try await changes(["diff name-status": .success(""), "rev-list": .success("0\n")]).isEmpty)
+    }
+
+    @Test func emptyHeadIsAnError() async {
+        await #expect(throws: ReviewChangesError.self) { try await changes(["rev-parse HEAD": .success("")]) }
+    }
+
+    @Test func emptyMergeBaseIsAnError() async {
+        await #expect(throws: ReviewChangesError.self) { try await changes(["merge-base": .success("\n")]) }
+    }
+
+    @Test func gitThatTimesOutIsNotTakenForNoRepository() async {
+        await #expect(throws: ReviewChangesError.gitFailed(operation: "rev-parse --show-toplevel", reason: "timed out"))
+        {
+            try await changes(["rev-parse --show-toplevel": .failure(.timedOut)])
+        }
+    }
+
+    @Test func exit128IsNoRepository() async {
+        await #expect(throws: ReviewChangesError.notARepository(path: "/tmp")) {
+            try await changes(["rev-parse --show-toplevel": .failure(.failed(status: 128))])
+        }
     }
 }

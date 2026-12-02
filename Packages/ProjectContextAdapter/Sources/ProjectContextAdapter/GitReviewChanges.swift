@@ -21,21 +21,22 @@ public struct GitReviewChanges: ReviewChanges {
     public func changes(in directory: String, baseBranches: [String]) async throws(ReviewChangesError)
         -> ReviewChangeSet
     {
-        let root: String
-        do {
-            root = try await run(["rev-parse", "--show-toplevel"], in: directory).trimmingCharacters(in: .newlines)
-        } catch {
-            throw .notARepository(path: directory)
-        }
+        let root = try await repositoryRoot(of: directory)
         let headBranch =
             (try? await run(["symbolic-ref", "--short", "-q", "HEAD"], in: root))?
             .trimmingCharacters(in: .newlines) ?? "HEAD"
         let base = try await baseBranch(baseBranches, current: headBranch, in: root)
-        let baseRevision = try await read("merge-base", ["merge-base", "HEAD", base], in: root)
-        let headRevision = try await read("rev-parse", ["rev-parse", "HEAD"], in: root)
+        let baseRevision = try await value("merge-base", ["merge-base", "HEAD", base], in: root)
+        let headRevision = try await value("rev-parse", ["rev-parse", "HEAD"], in: root)
         let range = [baseRevision, headRevision]
         let statuses = try await read(
             "diff --name-status", ["diff", "--no-ext-diff", "--name-status", "-z", "-M"] + range, in: root)
+        // Final review (C1): an empty diff lets the command through, so it must really mean no commits.
+        if statuses.isEmpty {
+            let commits = try await value(
+                "rev-list", ["rev-list", "--count", "\(baseRevision)..\(headRevision)"], in: root)
+            guard commits == "0" else { throw .gitFailed(operation: "diff --name-status", reason: "empty output") }
+        }
         let counts = try await read(
             "diff --numstat", ["diff", "--no-ext-diff", "--numstat", "-z", "-M"] + range, in: root)
         let porcelain = try await read(
@@ -78,6 +79,32 @@ public struct GitReviewChanges: ReviewChanges {
         let same = try? await run(["rev-parse", branch, other], in: root)
         let lines = same?.split(separator: "\n") ?? []
         return lines.count == 2 && lines[0] != lines[1]
+    }
+
+    /// Only git's own «not a git repository» (exit 128), or a folder that is gone, means there is nothing to review;
+    /// a git that times out or cannot start is an error (final review, M4).
+    private func repositoryRoot(of directory: String) async throws(ReviewChangesError) -> String {
+        guard FileManager.default.fileExists(atPath: directory) else { throw .notARepository(path: directory) }
+        let output: String
+        do throws(CommandError) {
+            output = try await run(["rev-parse", "--show-toplevel"], in: directory)
+        } catch .failed(let status) where status == 128 {
+            throw .notARepository(path: directory)
+        } catch {
+            throw .gitFailed(operation: "rev-parse --show-toplevel", reason: Self.reason(error))
+        }
+        let root = output.trimmingCharacters(in: .newlines)
+        guard !root.isEmpty else { throw .gitFailed(operation: "rev-parse --show-toplevel", reason: "empty output") }
+        return root
+    }
+
+    /// A one-line answer (a revision, a count): empty is an error, never a value (final review, C1).
+    private func value(_ operation: String, _ arguments: [String], in root: String) async throws(ReviewChangesError)
+        -> String
+    {
+        let text = try await read(operation, arguments, in: root)
+        guard !text.isEmpty else { throw .gitFailed(operation: operation, reason: "empty output") }
+        return text
     }
 
     private func read(_ operation: String, _ arguments: [String], in root: String) async throws(ReviewChangesError)
