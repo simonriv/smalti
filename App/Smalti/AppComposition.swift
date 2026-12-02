@@ -18,6 +18,7 @@ import ProjectContextAdapter
 import UserNotificationsAdapter
 import OSLog
 import OTLPReceiverAdapter
+import SecureEnclaveVaultAdapter
 import SmaltiCore
 import SparkleUpdatesAdapter
 import TOMLConfigAdapter
@@ -47,11 +48,18 @@ final class AppComposition {
     private var configFile: URL?
     private var mainMenu: MainMenu?
     private let secureInput = SecureInput()
-    private let diagnostics: any DiagnosticLog = OSLogDiagnostics(subsystem: AppIdentity.current.bundleIdentifier)
+    /// F11: what the vault knows, for everything Smalti keeps or shows (scrollback, timeline, Observatory, logs).
+    private let secretMasker = SharedSecretMasker()
+    private lazy var diagnostics: any DiagnosticLog = OSLogDiagnostics(
+        subsystem: AppIdentity.current.bundleIdentifier, mask: { [secretMasker] in secretMasker.masked($0) })
     /// ⌘+ ⌘− ⌘0 over `font_size`, for every pane of every window (F4.5).
     private var fontScale = FontScale(base: 13)
     private var stateDirectoryForTests: String?
     private var telemetry: UnixSocketTelemetry?
+    private var vault: VaultCoordinator?
+    private var vaultPanel: VaultPanelController.Dependencies?
+    private var vaultMigration: MigrationController.Dependencies?
+    private var vaultSleep: VaultLockObserver?
     private var observatory: ObservatoryRefresher?
     private var input: InputCoordinator?
     private var completionMenu: CompletionMenuController?
@@ -130,6 +138,15 @@ final class AppComposition {
         #endif
     }
 
+    /// F11: the vault's test flags (software key, fixed Touch ID answer, seed, folder) exist only in Debug.
+    private static var debugVaultArgumentKeys: [String] {
+        #if DEBUG
+            LaunchSettings.vaultArgumentKeys
+        #else
+            []
+        #endif
+    }
+
     /// `-Key value` launch arguments land in the argument domain of the user defaults.
     /// Claude Code's `CLAUDE_CONFIG_DIR` rides along in the same map (LaunchSettings keeps three parameters).
     private static func launchArguments() -> [String: String] {
@@ -138,7 +155,7 @@ final class AppComposition {
                 LaunchSettings.configPathKey, LaunchSettings.shellCommandKey, LaunchSettings.statePathKey,
                 LaunchSettings.claudeHomeKey, LaunchSettings.ollamaURLKey, LaunchSettings.userZdotdirKey,
             ] + LaunchSettings.harnessArgumentKeys + LaunchSettings.telemetryArgumentKeys
-            + debugGuardArgumentKeys
+            + debugGuardArgumentKeys + debugVaultArgumentKeys
         var arguments = keys.reduce(into: [String: String]()) { $0[$1] = UserDefaults.standard.string(forKey: $1) }
         let environment = ProcessInfo.processInfo.environment
         for key in [LaunchSettings.claudeConfigDirKey] + LaunchSettings.harnessEnvironmentKeys {
@@ -267,9 +284,12 @@ final class AppComposition {
         let (controller, visibility) = makeController(dependencies, initial: startup.initial)
         startReviews(startup, engine: engine, cli: endpoints?.cli)
         listenForAgents(on: socket, controller: controller)
+        startVault(startup, cli: endpoints?.cli)
         if let inputSocket { startInput(on: inputSocket, settings: inputSettings, startup: startup, engine: engine) }
         startObservatory(startup, controller: controller)
-        let keeper = SessionKeeper(save: SaveSession(archive: archive, transcripts: archive, scrollback: engine))
+        var save = SaveSession(archive: archive, transcripts: archive, scrollback: engine)
+        save.mask = { [secretMasker] in secretMasker.masked($0) }
+        let keeper = SessionKeeper(save: save)
         // The window in front at the time reports it: the first one may be closed by then.
         keeper.onFailure = { [weak self] reason in self?.controller?.report(.sessionSaveFailed(reason)) }
         keeper.editorPositions = { [weak self] in await self?.editorPositions() ?? [:] }
@@ -378,6 +398,7 @@ final class AppComposition {
             notifier: dependencies.agents.notifier, integrations: dependencies.agents.integrations,
             isAppActive: { [weak visibility] in visibility?.isSeen ?? false })
         agents.guards = dependencies.agents.guards
+        agents.vaultCatalog = dependencies.agents.vaultCatalog
         let controller = TilingController(dependencies.with(agents: agents), initial: initial)
         controller.promptHeader = { [weak self] pane in self?.promptHeader?(pane) }
         return (controller, visibility)
@@ -465,6 +486,7 @@ final class AppComposition {
                 approvals?.settings = guardSettings(config.guards)
                 scheduleApprovalExpiry()
                 reviews?.settings = config.review
+                vault?.apply(config.vault)
                 // Review 2: turning the review off leaves an open one waiting for its decision; say so.
                 if !config.review.isEnabled, reviews?.allPending.isEmpty == false {
                     composition.controller.report(ReviewTexts.current.stillOpenAfterDisable)
@@ -886,13 +908,22 @@ final class AppComposition {
             imageFiles: ImageIOImageFiles(),
             lastCommand: { [weak self] pane in await self?.input?.lastCommand(in: pane) },
             processes: processesServices(engine),
-            timeline: timelineServices())
+            timeline: timelineServices(), vault: vaultServices())
+    }
+
+    /// F11: one set of vault use cases for every window; each window's panel follows its own focused pane.
+    private func vaultServices() -> VaultWindowServices {
+        VaultWindowServices(
+            make: { [weak self] in self?.vaultPanel },
+            target: { [weak self] workspace in self?.vaultTarget(workspace) },
+            close: { [weak self] in self?.vault?.close() },
+            migration: { [weak self] in self?.vaultMigration })
     }
 
     /// F9: each window gets its own timeline use cases; they read only while its timeline is open.
     private func timelineServices() -> TimelineServices {
         let sources = timelineSources
-        let policy = VerbatimText()
+        let policy = MaskedText { [secretMasker] in secretMasker.masker }
         return TimelineServices(
             make: {
                 TimelineController.Dependencies(
@@ -1006,8 +1037,10 @@ final class AppComposition {
             : settings.stateDirectory.appending(path: "observatory/index.json")
         let transcripts = ClaudeTranscripts(claudeHome: settings.claudeHome, indexFile: indexFile, now: { .now })
         self.transcripts = transcripts
+        // F11 (review 2): the index on disk keeps tool summaries masked too, not only the screen.
+        Task { [secretMasker] in await transcripts.masking { secretMasker.masked($0) } }
         let sources = ObservatorySources(
-            transcripts: transcripts,
+            transcripts: MaskedTranscripts(transcripts, mask: { [secretMasker] in secretMasker.masked($0) }),
             live: ClaudeSessionRegistry(claudeHome: settings.claudeHome),
             localModels: OllamaLocalModels(baseURL: settings.ollamaURL), system: DarwinSystemMetrics(),
             catalog: startup.initial.config.observatory.catalog,
@@ -1220,6 +1253,160 @@ final class AppComposition {
         return IPCEndpoints(socket: socket, cli: cli, inheritedPath: path, inputSocket: inputSocket)
     }
 
+    // MARK: - Secrets vault (F11)
+
+    /// The vault in `<state>/vault`: the Secure Enclave key (a software one in Debug tests), the sealed file, the
+    /// audit, and the socket's `vault` calls answered only for the `smalti` in this bundle (its cdhash, read now).
+    private func startVault(_ startup: Startup, cli: URL?) {
+        guard let telemetry else { return }
+        let settings = startup.settings
+        let directory = settings.vaultDirectory
+        let fingerprints = HMACFingerprints()
+        let session = VaultSession(
+            key: Self.vaultKey(settings), store: SealedVaultFile(directory: directory),
+            settings: startup.initial.config.vault, now: { .now },
+            didRead: { [weak self] vault in
+                guard let self, let coordinator = self.vault else { return }
+                coordinator.vaultRead(vault, fingerprints: fingerprints)
+                secretMasker.replace(with: coordinator.masker)
+            })
+        let initialSettings = startup.initial.config.vault
+        let audit = FileVaultAudit(file: directory.appending(path: "audit.jsonl"), now: { .now })
+        let resolve = ResolveSecrets(
+            session: session, audit: audit,
+            settings: { [weak self] in self?.controller?.config.vault ?? initialSettings }, now: { .now })
+        let trees = FileTreeFiles()
+        let coordinator = VaultCoordinator(
+            session: session, resolve: resolve,
+            projectOf: { ProjectIdentity.root(of: $0, files: trees) },
+            paneOf: { [weak self] pane in self?.vaultPane(pane) })
+        coordinator.onRunsChanged = { [weak self] panes in
+            self?.compositions.forEach { $0.controller.showVaultRuns(panes) }
+        }
+        coordinator.onClosed = { [weak self] in self?.compositions.forEach { $0.vaultClosed() } }
+        vault = coordinator
+        let migrate = MigrateEnvFile(session: session, files: FileEnvFiles(), now: { .now })
+        vaultMigration = MigrationController.Dependencies(
+            migrate: migrate, isFirstMigration: { Self.isFirstMigration(in: directory) })
+        vaultPanel = VaultPanelController.Dependencies(
+            manage: ManageSecrets(session: session, now: { .now }), session: session,
+            recovery: RecoveryCopy(session: session, cipher: PassphraseRecovery()), audit: audit,
+            missing: { [weak self, weak coordinator] in
+                guard let self, let coordinator else { return [] }
+                return missingProjects(coordinator.projectCounts)
+            }, recoveryFiles: VaultRecoveryFiles(), migrate: migrate,
+            unlockMinutes: { [weak self] in (self?.controller?.config.vault ?? initialSettings).unlockMinutes })
+        if settings.isScreenLockedAtLaunch { session.screenLocked(true) }
+        vaultSleep = VaultLockObserver { [weak coordinator] in coordinator?.close() }
+        seedVault(session, settings: settings)
+        acceptVaultCalls(on: telemetry, cli: cli, coordinator: coordinator)
+    }
+
+    private func acceptVaultCalls(on telemetry: UnixSocketTelemetry, cli: URL?, coordinator: VaultCoordinator) {
+        guard let cli, let cdhash = try? CodeSigningCallerVerifier.cdhash(ofBinaryAt: cli.path(percentEncoded: false))
+        else {
+            logger.error("vault: the bundled smalti has no readable signature; vault calls stay refused")
+            return
+        }
+        telemetry.acceptVault(VaultSocket(verifier: CodeSigningCallerVerifier(expectedCDHash: cdhash)))
+        let calls = telemetry.vaultCalls()
+        let ends = telemetry.vaultEnds()
+        let refusals = telemetry.vaultRefusals()
+        Task { [weak coordinator] in for await call in calls { coordinator?.handle(call) } }
+        Task { [weak coordinator] in for await end in ends { coordinator?.ended(end) } }
+        Task { [weak coordinator] in for await info in refusals { coordinator?.refused(info) } }
+    }
+
+    /// The Secure Enclave key; in Debug with `-SmaltiVaultSoftwareKey YES`, a software key whose "Touch ID" is
+    /// `-SmaltiVaultAuthorize` (yes when absent).
+    private static func vaultKey(_ settings: LaunchSettings) -> any VaultKey {
+        let directory = settings.vaultDirectory
+        #if DEBUG
+            if settings.usesSoftwareVaultKey {
+                let answer = settings.vaultAuthorization ?? true
+                return SoftwareVaultKey(keyFile: directory.appending(path: "key.software")) { _ in answer }
+            }
+        #endif
+        return SecureEnclaveVaultKey(blobFile: directory.appending(path: "key.se"))
+    }
+
+    /// Debug tests: `-SmaltiVaultSeed` writes its secrets into the vault, which then closes, so the next request
+    /// asks for "Touch ID" as a real one would.
+    private func seedVault(_ session: VaultSession, settings: LaunchSettings) {
+        #if DEBUG
+            guard let file = settings.vaultSeed, let data = try? Data(contentsOf: file),
+                let seed = try? JSONDecoder().decode([String: [String: [String: String]]].self, from: data)
+            else { return }
+            Task {
+                try? await session.update(reason: "seed") { vault in  // strings-catalog: keep
+                    for (project, environments) in seed {
+                        for (environment, secrets) in environments {
+                            for (name, value) in secrets {
+                                guard let reference = SecretReference(parsing: "smalti://\(environment)/\(name)")
+                                else { continue }
+                                vault.set(Array(value.utf8), for: reference, in: ProjectKey(path: project), at: .now)
+                            }
+                        }
+                    }
+                }
+                session.close()
+            }
+        #endif
+    }
+
+    /// The vault's projects whose folder is gone, named with `~`.
+    private func missingProjects(_ counts: [ProjectKey: Int]) -> [MissingVaultProject] {
+        counts.filter { !Self.folderExists($0.key.path) }.sorted { $0.key < $1.key }.map {
+            MissingVaultProject(key: $0.key, path: displayPath($0.key.path), count: $0.value)
+        }
+    }
+
+    private static func folderExists(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private func displayPath(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
+        guard let folder = try? WorkingDirectory(path: path), let user = try? WorkingDirectory(path: home) else {
+            return path
+        }
+        return folder.abbreviated(home: user)
+    }
+
+    /// The vault project of a workspace's focused pane.
+    private func vaultTarget(_ workspace: Workspace) -> VaultPanelController.Target? {
+        guard let vault, let pane = workspace.focusedPane,
+            let directory = workspace.panes.first(where: { $0.id == pane })?.workingDirectory.path
+        else { return nil }
+        let project = vault.project(of: directory)
+        return VaultPanelController.Target(
+            project: project, displayPath: displayPath(project.path),
+            checkout: ProjectIdentity.checkout(of: directory, files: FileTreeFiles()))
+    }
+
+    /// Spec F11: the reminder of the recovery copy goes with the first migration only; a mark next to the vault
+    /// remembers it was shown.
+    private static func isFirstMigration(in directory: URL) -> Bool {
+        let mark = directory.appending(path: "recovery-reminded")
+        guard !FileManager.default.fileExists(atPath: mark.path(percentEncoded: false)) else { return false }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return FileManager.default.createFile(atPath: mark.path(percentEncoded: false), contents: Data())
+    }
+
+    /// ⌘K's `.env*` files of the checkout a folder is in.
+    private func envFiles(in directory: String?) -> [MigratableEnvFile] {
+        guard let directory, let migrate = vaultMigration?.migrate else { return [] }
+        return migrate.files(in: ProjectIdentity.checkout(of: directory, files: FileTreeFiles()))
+    }
+
+    private func vaultPane(_ pane: PaneID) -> VaultCoordinator.Pane? {
+        guard let workspace = workspace(containing: pane), let index = workspace.index(of: pane),
+            let found = workspace.panes.first(where: { $0.id == pane })
+        else { return nil }
+        return VaultCoordinator.Pane(label: "\(workspace.name) · \(index)", hasAgent: found.agent != nil)
+    }
+
     // MARK: - Agent guards (F7.5)
 
     /// The agents' dependencies plus the approvals: one queue for the app, its timer, and what ⌘K lists.
@@ -1267,6 +1454,10 @@ final class AppComposition {
             reviewEntries: { [weak self] in self?.reviewEntries() ?? [] },
             reviewOf: { [weak self] pane in self?.review(of: pane) },
             hasReviewEditor: { [weak self] in self?.reviewCoordinator?.hasEditor ?? true })
+        agents.vaultCatalog = { [weak self] directory in
+            guard let self else { return nil }
+            return vault?.catalog(directory: directory, exists: Self.folderExists, files: envFiles(in: directory))
+        }
         return agents
     }
 
@@ -1348,6 +1539,7 @@ final class AppComposition {
     private func watchScreenLock(lockedAtLaunch: Bool) {
         let observer = ScreenLockObserver { [weak self] isLocked in
             self?.approvals?.screenLocked(isLocked)
+            self?.vault?.screenLocked(isLocked)
             self?.scheduleApprovalExpiry()
         }
         screenLock = observer

@@ -36,6 +36,19 @@ struct SecretPathsTests {
         #expect(secrets.isSecret(path, cwd: nil))
     }
 
+    /// Spec F11: the sealed vault is no business of an agent's, in the daily and the development builds.
+    @Test(arguments: [
+        "/Users/u/Library/Application Support/Smalti/vault/vault.sealed",
+        "/Users/u/Library/Application Support/Smalti Dev/vault/key.se",
+    ])
+    func vaultFilesAreSecret(path: String) {
+        #expect(secrets.isSecret(path, cwd: nil))
+    }
+
+    @Test func otherStateFilesAreNot() {
+        #expect(!secrets.isSecret("/Users/u/Library/Application Support/Smalti/scrollback/x.lzfse", cwd: nil))
+    }
+
     @Test func similarHomeDirectoriesAreNot() {
         #expect(!secrets.isSecret("/Users/u/.sshx/a", cwd: nil))
         #expect(!secrets.isSecret("/Users/u/.docker/other.json", cwd: nil))

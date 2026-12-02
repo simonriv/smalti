@@ -200,7 +200,8 @@ La app y el canal IPC hablan con el dominio; el dominio llama a cada adaptador a
 | Integración de shell | Inyección automática para zsh (OSC 133, OSC 7) | Marcas de prompt, directorio, duración y código de salida, sin tocar `.zshrc` |
 | IPC | Socket Unix + CLI `smalti` | Hooks de agentes, notificaciones y control desde la terminal |
 | Configuración | TOML en `~/.config/smalti/` | Legible, versionable, equivalente a la UI |
-| Estado | `~/Library/Application Support/Smalti/` | Layouts, scrollback comprimido, índice de sesiones |
+| Estado | `~/Library/Application Support/Smalti/` | Layouts, scrollback comprimido, índice de sesiones; desde F11, el baúl cifrado en `vault/` |
+| Secretos (F11) | Archivo cifrado (AES-GCM) con llave envuelta por una llave de la Secure Enclave con Touch ID; `smalti run` con PTY propia que filtra la salida | Keychain moderno con biometría: exige un entitlement que la firma ad hoc no tiene (`-34018`) |
 
 **Módulos (hexagonal)**
 
@@ -213,6 +214,7 @@ La app y el canal IPC hablan con el dominio; el dominio llama a cada adaptador a
     - `CompletionProvider` → specs de Fig e historial.
     - `PredictionProvider` → heurístico, local.
     - `EditorBridge` → Neovim por socket.
+    - `VaultKey`, `VaultStore` → Secure Enclave y archivo sellado (`SecureEnclaveVaultAdapter`, F11).
     - `SystemMetrics` → métricas de CPU, GPU y memoria de macOS sin sudo.
     - `ConfigStore` → TOML. `Notifier` → notificaciones de macOS.
 
@@ -275,7 +277,7 @@ F4 Input ──▶ F5 Apariencia ──▶ F6 Multi-harness ──▶ F7 Extras 
 10. **F9 · Timeline de la sesión.** Turnos y herramientas de cada agente, con búsqueda y copia de salidas antiguas.
     - Cierre: cada turno y salida de herramienta de los fixtures reales se copia íntegra (byte a byte contra un oráculo), la búsqueda salta a sesiones cerradas del proyecto y nada lee ni vigila con el panel cerrado (spec F9).
 11. **F10 · Revisión con Neovim.** Opcional: antes de integrar, Claude se detiene, el diff se revisa en un modo revisión propio de Smalti en Neovim y los comentarios vuelven al agente como prompt (spec F10).
-12. **F11 · Baúl de secretos.** Secretos en el Keychain, inyectados al lanzar y enmascarados en lo que Smalti guarda.
+12. **F11 · Baúl de secretos.** Secretos cifrados con la Secure Enclave y Touch ID, inyectados por `smalti run` solo en el proceso que lanza, con su salida filtrada, y enmascarados en lo que Smalti guarda.
 
 ## Riesgos y preguntas abiertas
 

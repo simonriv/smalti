@@ -417,6 +417,22 @@
         }
       }
     },
+    "Audit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audit"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auditoría"
+          }
+        }
+      }
+    },
     "Background opacity": {
       "localizations": {
         "en": {
@@ -1949,6 +1965,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Protección de secretos quitada en %@"
+          }
+        }
+      }
+    },
+    "Secrets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secrets"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secretos"
+          }
+        }
+      }
+    },
+    "Secrets Vault": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Secrets Vault"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baúl de secretos"
           }
         }
       }

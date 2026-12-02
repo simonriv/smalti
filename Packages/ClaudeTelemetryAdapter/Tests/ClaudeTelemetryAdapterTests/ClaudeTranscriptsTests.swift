@@ -143,6 +143,21 @@ struct ClaudeTranscriptsTests {
         #expect(tools.last?.outcome == .failed(exitCode: 1))
     }
 
+    /// F11, review 2: with the vault's masker set, the index on disk keeps tool summaries masked, not the values.
+    @Test func maskedSummariesReachTheIndexOnDisk() async throws {
+        let home = try TranscriptHome()
+        try home.copySynthetic("tools-and-compaction.jsonl")
+        let transcripts = home.transcripts()
+        await transcripts.masking { $0.replacingOccurrences(of: "--fix", with: "smalti://default/K") }
+
+        let tools = try await sessions(transcripts)["s"]?.recentTools ?? []
+
+        #expect(tools.map(\.summary).last == "pnpm lint smalti://default/K")
+        let stored = try String(contentsOf: home.indexFile, encoding: .utf8)
+        #expect(!stored.contains("--fix"))
+        #expect(stored.contains("pnpm lint smalti:"))  // JSON escapes the slashes
+    }
+
     @Test func missingBreakdownCountsAsFiveMinuteWrite() async throws {
         let home = try TranscriptHome()
         try home.copySynthetic("no-breakdown.jsonl")

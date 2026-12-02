@@ -21,13 +21,15 @@ struct SecretDenyRulesTests {
             rules.dropFirst(22) == [
                 "Read(//Users/u/.ssh/**)", "Read(//Users/u/.aws/**)", "Read(//Users/u/.config/gcloud/**)",
                 "Read(//Users/u/.kube/**)", "Read(//Users/u/.config/gh/**)", "Read(//Users/u/.railway/**)",
-                "Read(//Users/u/.supabase/**)", "Read(//Users/u/.docker/config.json)", "Read(//Users/u/.netrc)",
+                "Read(//Users/u/.supabase/**)", "Read(//Users/u/Library/Application Support/Smalti/vault/**)",
+                "Read(//Users/u/Library/Application Support/Smalti Dev/vault/**)",
+                "Read(//Users/u/.docker/config.json)", "Read(//Users/u/.netrc)",
                 "Read(//Users/u/.pgpass)", "Read(//Users/u/.npmrc)", "Read(//Users/u/.pypirc)",
             ])
     }
 
     @Test func hasNoTildeAndNoDuplicates() {
-        #expect(rules.count == 34)
+        #expect(rules.count == 36)
         #expect(Set(rules).count == rules.count)
         #expect(!rules.contains { $0.contains("~") })
     }

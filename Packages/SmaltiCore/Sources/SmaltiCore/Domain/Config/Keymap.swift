@@ -87,6 +87,7 @@ public struct Keymap: Sendable, Equatable {
             (chord("s", .shift, .command), .processesSort),
             (chord("o", .command), .projectRecent),
             (chord("t", .shift, .command), .timelineToggle),
+            (chord("b", .shift, .command), .vaultToggle),
             (chord("c", .shift, .command), .timelineCopyCall),
         ]
         entries += basicEntries

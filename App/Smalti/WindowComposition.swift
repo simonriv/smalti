@@ -32,6 +32,19 @@ struct WindowServices {
     let processes: ProcessesServices
     /// F9: the timeline's use cases (one set per window) and what it needs to know about every window's panes.
     let timeline: TimelineServices
+    /// F11: the vault panel's use cases, shared by every window, and the project of a workspace's focused pane.
+    let vault: VaultWindowServices
+}
+
+/// F11: what a window's vault panel needs from the app.
+struct VaultWindowServices {
+    /// Nil until the vault is composed.
+    let make: () -> VaultPanelController.Dependencies?
+    let target: (Workspace) -> VaultPanelController.Target?
+    /// ⌘K «Cerrar el baúl».
+    let close: () -> Void
+    /// ⌘K «Migrar <archivo> al baúl»; nil until the vault is composed.
+    let migration: () -> MigrationController.Dependencies?
 }
 
 /// F9: what a window's timeline needs from the app.
@@ -75,6 +88,9 @@ final class WindowComposition {
     private var processesScreen: ProcessesController?
     /// F9: ⇧⌘T, the timeline beside the panes.
     private var timelineScreen: TimelineController?
+    /// F11: ⇧⌘B, the vault panel beside the panes; built the first time it opens.
+    private var vaultScreen: VaultPanelController?
+    private var migrationScreen: MigrationController?
     private var help: HelpController?
     /// F6: ⌘⇧O, the session search card.
     private var sessions: SessionSearchController?
@@ -232,6 +248,7 @@ final class WindowComposition {
             }()
         closeOverlays()
         timelineScreen?.dismiss()
+        vaultScreen?.dismiss()
         panel.toggle()
     }
 
@@ -253,6 +270,7 @@ final class WindowComposition {
         closeOverlays()
         appearancePanel?.close()
         timelineScreen?.dismiss()
+        vaultScreen?.dismiss()
         studio.toggle()
     }
 
@@ -278,6 +296,7 @@ final class WindowComposition {
         observatoryScreen?.dismiss()
         processesScreen?.dismiss()
         timelineScreen?.dismiss()
+        vaultScreen?.dismiss()
     }
 
     func show(_ frame: ObservatoryFrame) {
@@ -481,6 +500,7 @@ final class WindowComposition {
             case .observatoryToggle:
                 processes?.dismiss()
                 timeline?.dismiss()
+                vaultScreen?.dismiss()
                 screen?.toggle(theme: theme)
             case .observatoryPeriod: screen?.cyclePeriod()
             // From ⌘K or the menu with the observatory closed, it opens it first.
@@ -520,6 +540,7 @@ final class WindowComposition {
                 closeOverlays(keeping: .processes)
                 screen?.dismiss()
                 timeline?.dismiss()
+                vaultScreen?.dismiss()
                 processes?.toggle(command == .portsToggle ? .ports : .processes, theme: theme)
             // From ⌘K or the menu with the view closed, they open it first.
             case .processesStop, .processesLowerPriority, .processesTree, .processesSort:
@@ -535,12 +556,89 @@ final class WindowComposition {
                     closeOverlays()
                     screen?.dismiss()
                     processes?.dismiss()
+                    vaultScreen?.dismiss()
                 }
                 performTimeline(command, on: timeline, theme: theme)
-            default: break
+            // F11: the vault panel never stacks with the other side views either.
+            case .vaultToggle, .vaultExport, .vaultImport:
+                guard let vault = vaultController() else { return }
+                if !vault.isOpen {
+                    closeOverlays()
+                    screen?.dismiss()
+                    processes?.dismiss()
+                    timeline?.dismiss()
+                }
+                performVault(command, on: vault, theme: theme)
+            case .vaultClose: services.vault.close()
+            default:
+                if let path = command.migratedEnvFile {
+                    migrationController()?.start(path, theme: theme)
+                    return
+                }
+                guard let old = command.reassignedVaultProject, let vault = vaultController() else { return }
+                vault.reassign(old, theme: theme)
             }
         }
         self.palette = palette
+    }
+
+    private func performVault(_ command: CommandID, on vault: VaultPanelController, theme: Theme) {
+        switch command {
+        case .vaultExport: vault.exportRecovery(theme: theme)
+        case .vaultImport: vault.importRecovery(theme: theme)
+        default: vault.toggle(theme: theme)
+        }
+    }
+
+    /// The vault panel, made the first time: nil while the app has no vault.
+    private func vaultController() -> VaultPanelController? {
+        if let vaultScreen { return vaultScreen }
+        guard let dependencies = services.vault.make() else { return nil }
+        let services = services.vault
+        let made = VaultPanelController(
+            window: window, dependencies: dependencies,
+            actions: .init(
+                target: { [weak self] in self.flatMap { services.target($0.controller.set.active) } },
+                didClose: { [weak self] in
+                    guard let self else { return }
+                    focusKeyboard(on: controller.set.active.focusedPane)
+                },
+                area: { [weak self] in self?.window.paneGrid },
+                toggleKeys: { [weak controller] in controller?.config.keys.chord(for: .vaultToggle)?.display ?? "" },
+                migrate: { [weak self] path in
+                    guard let self else { return }
+                    migrationController()?.start(path, theme: controller.theme)
+                }))
+        vaultScreen = made
+        return made
+    }
+
+    /// The migration card, made the first time: nil while the app has no vault.
+    private func migrationController() -> MigrationController? {
+        if let migrationScreen { return migrationScreen }
+        guard let dependencies = services.vault.migration() else { return nil }
+        let services = services.vault
+        let made = MigrationController(
+            window: window, dependencies: dependencies,
+            actions: .init(
+                target: { [weak self] in self.flatMap { services.target($0.controller.set.active) } },
+                container: { [weak self] in
+                    guard let self, let pane = controller.set.active.focusedPane else { return nil }
+                    return window.paneGrid.container(for: pane)
+                },
+                report: { [weak self] text in self?.controller.report(.vault(text)) },
+                didFinish: { [weak self] in
+                    guard let self else { return }
+                    vaultScreen?.refresh()
+                    focusKeyboard(on: controller.set.active.focusedPane)
+                }))
+        migrationScreen = made
+        return made
+    }
+
+    /// The vault closed (⌘K, lock, sleep): an open panel shows the locked view.
+    func vaultClosed() {
+        vaultScreen?.vaultClosed()
     }
 
     private func performTimeline(_ command: CommandID, on timeline: TimelineController?, theme: Theme) {
@@ -700,6 +798,10 @@ final class WindowComposition {
         // text keys reach the focused view, so ⌘C copies the chosen item while the timeline has the keyboard.
         // The timeline's text keys only while it has the keyboard: a pane with the keyboard keeps ⌘C, ⌘V and ⌘A.
         if timelineScreen?.ownsFirstResponder == true { return .besideTimeline }
+        // F11: the vault panel beside the panes: ⌘C copies the chosen secret, the other shortcuts still act.
+        if vaultScreen?.ownsFirstResponder == true { return .besideTimeline }
+        // The migration card decides before anything else acts: every key reaches it, as the prompt studio's.
+        if migrationScreen?.isOpen == true { return .panel(allowing: [.paletteOpen]) }
         return .terminal
     }
 
@@ -728,6 +830,15 @@ final class WindowComposition {
         // panes have it (review 2, C3).
         if let responder = window.firstResponder as? NSView, responder.isDescendant(of: window.paneGrid) {
             timelineScreen?.releaseKeyboard()
+            vaultScreen?.releaseKeyboard()
+        }
+        // F11: the migration card keeps the keyboard until ↵ or esc.
+        if let migration = migrationScreen, migration.isOpen, !hasOverlayOpen { return migration.takeKeyboard() }
+        // F11: the vault panel is keyboard-only; it keeps the keyboard the same way.
+        if let vault = vaultScreen, vault.isOpen, vault.hasKeyboard, !hasOverlayOpen,
+            appearancePanel?.ownsKeyboard != true, studio?.isOpen != true
+        {
+            return vault.takeKeyboard()
         }
         if let timeline = timelineScreen, timeline.isOpen, timeline.hasKeyboard, !hasOverlayOpen,
             appearancePanel?.ownsKeyboard != true, studio?.isOpen != true

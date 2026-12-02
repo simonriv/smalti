@@ -44,6 +44,15 @@ public struct LaunchSettings: Equatable, Sendable {
     public static let guardArgumentKeys = [
         approvalTimeoutKey, projectPermissionsRootKey, delegateAfterKey, screenLockedKey, reviewNvimKey,
     ]
+    /// F11 (tests): the vault's folder, a software key instead of the Secure Enclave (Debug only) and a fixed answer
+    /// instead of Touch ID (`yes` or `no`).
+    public static let vaultRootKey = "SmaltiVaultRoot"
+    public static let vaultSoftwareKeyKey = "SmaltiVaultSoftwareKey"
+    public static let vaultAuthorizeKey = "SmaltiVaultAuthorize"
+    /// F11 (tests, Debug only): a JSON file `{"<project>": {"<environment>": {"<NAME>": "<value>"}}}` written into
+    /// an empty vault at launch.
+    public static let vaultSeedKey = "SmaltiVaultSeed"
+    public static let vaultArgumentKeys = [vaultRootKey, vaultSoftwareKeyKey, vaultAuthorizeKey, vaultSeedKey]
     /// Every key the composition root reads, arguments and environment alike.
     public static let harnessArgumentKeys = [
         codexHomeKey, antigravityHomeKey, opencodeDatabaseKey, nvimConfigHomeKey, nvimCommandKey,
@@ -91,6 +100,12 @@ public struct LaunchSettings: Equatable, Sendable {
     public let delegateAfterSeconds: Int?
     public let isScreenLockedAtLaunch: Bool
     public let projectPermissionsRoot: String?
+    /// F11: `<state>/vault` unless a test swaps it.
+    public let vaultDirectory: URL
+    public let usesSoftwareVaultKey: Bool
+    /// F11 (tests): nil asks Touch ID; true or false answers for it.
+    public let vaultAuthorization: Bool?
+    public let vaultSeed: URL?
 
     public init(arguments: [String: String], home: URL, defaultStateDirectory: URL) {
         let value = { (key: String) in arguments[key].flatMap { $0.isEmpty ? nil : $0 } }
@@ -128,6 +143,10 @@ public struct LaunchSettings: Equatable, Sendable {
         }
         isScreenLockedAtLaunch = value(Self.screenLockedKey) == "YES"
         reviewNvim = value(Self.reviewNvimKey)
+        vaultDirectory = value(Self.vaultRootKey).map { URL(filePath: $0) } ?? stateDirectory.appending(path: "vault")
+        usesSoftwareVaultKey = value(Self.vaultSoftwareKeyKey) == "YES"
+        vaultAuthorization = ["yes": true, "no": false][value(Self.vaultAuthorizeKey) ?? ""]
+        vaultSeed = value(Self.vaultSeedKey).map { URL(filePath: $0) }
     }
 
     // A literal that always parses; the fallback only exists to keep the type non-optional.

@@ -9,9 +9,12 @@ import SmaltiCore
 /// descriptions carry working directories). Not isolated to the main actor: reading and writing run on the caller's executor.
 public final class OSLogDiagnostics: DiagnosticLog {
     private let subsystem: String
+    /// F11: each line passes the vault's masker before it is written; identity without a vault.
+    private let mask: @Sendable (String) -> String
 
-    public init(subsystem: String) {
+    public init(subsystem: String, mask: @escaping @Sendable (String) -> String = { $0 }) {
         self.subsystem = subsystem
+        self.mask = mask
     }
 
     public func export(to file: URL, heading: String) async throws(DiagnosticLogError) {
@@ -35,7 +38,7 @@ public final class OSLogDiagnostics: DiagnosticLog {
         let predicate = NSPredicate(format: "subsystem == %@", subsystem)
         let home = NSHomeDirectory()
         return try store.getEntries(matching: predicate).compactMap { $0 as? OSLogEntryLog }.map {
-            Self.line($0).replacingOccurrences(of: home, with: "~")
+            mask(Self.line($0)).replacingOccurrences(of: home, with: "~")
         }
     }
 
