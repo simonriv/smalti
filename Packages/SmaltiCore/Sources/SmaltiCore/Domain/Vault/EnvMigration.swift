@@ -36,9 +36,3 @@ public struct EnvMigration: Equatable, Sendable {
         entry.reference == nil && !entry.value.isEmpty && !entry.usesExpansion
     }
 }
-
-/// Which pieces of a secret count as that secret when masking (spec F11).
-public enum SecretVariants {
-    /// Shorter fragments are too common to mask without hiding ordinary text.
-    public static let minimumLength = 6
-}
