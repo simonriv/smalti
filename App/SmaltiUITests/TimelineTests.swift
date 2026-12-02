@@ -11,9 +11,12 @@ final class TimelineTests: SmaltiUITestCase {
 
     /// Two panes in the fixture's folder: Claude's work-b session (hooks) and Codex's (binding); `third` adds one,
     /// given that folder.
-    private func launchWithSessions(_ third: ((String) -> SessionState.Pane)? = nil) throws {
+    private func launchWithSessions(
+        _ third: ((String) -> SessionState.Pane)? = nil, vaultSecret: String? = nil
+    ) throws {
         let app = XCUIApplication.isolatedSmalti()
         let root = try F.root(for: app)
+        if let vaultSecret { try seedVault(vaultSecret, in: app, project: root) }
         longPrompt = try F.install(in: app, root: root, from: Bundle(for: Self.self))
         var panes: [SessionState.Pane] = [
             .init(directory: root, agentSessionID: F.workB, title: "fixture prompt B"),
@@ -23,6 +26,17 @@ final class TimelineTests: SmaltiUITestCase {
         SessionState.seed(
             [.init(name: "acme", root: root, layout: "columns", panes: panes)], alwaysRestore: true, in: app)
         launch(app, shells: panes.count)
+    }
+
+    /// F11: a temporary vault (software key, "Touch ID" yes) holding `value`; the seed opens it at launch.
+    private func seedVault(_ value: String, in app: XCUIApplication, project: String) throws {
+        let folder = app.configFile.deletingLastPathComponent()
+        let seed = folder.appending(path: "vault-seed.json")
+        try JSONSerialization.data(withJSONObject: [project: ["default": ["PROMPT_B": value]]]).write(to: seed)
+        app.launchArguments += [
+            "-SmaltiVaultRoot", folder.appending(path: "vault").path(percentEncoded: false),
+            "-SmaltiVaultSoftwareKey", "YES", "-SmaltiVaultSeed", seed.path(percentEncoded: false),
+        ]
     }
 
     private func openTimeline() {
@@ -360,5 +374,20 @@ final class TimelineTests: SmaltiUITestCase {
 
         XCTAssertTrue(app.element("smalti.observatory").waitForExistence(timeout: 5))
         XCTAssertTrue(app.element("smalti.timeline").waitForNonExistence(timeout: 5))
+    }
+
+    // MARK: - F11 (C9)
+
+    /// A value the vault knows (here the fixture's prompt) is masked wherever the timeline shows it.
+    func testAVaultValueIsMaskedInTheTimeline() throws {
+        try launchWithSessions(vaultSecret: "fixture prompt B")
+        app.typeKey("1", modifierFlags: .command)
+
+        openTimeline()
+
+        expectTitle("smalti://default/PROMPT_B")
+        let leaked = app.descendants(matching: .any).matching(
+            NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "fixture prompt B", "fixture prompt B"))
+        XCTAssertEqual(leaked.count, 0, "the value reached the timeline")
     }
 }

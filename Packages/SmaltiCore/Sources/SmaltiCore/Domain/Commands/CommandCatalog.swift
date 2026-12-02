@@ -22,6 +22,7 @@ public enum CommandCatalog {
             + windowCommands(context)
             + configurationCommands(context)
             + (state.secretsProject.map { [secretsCommand($0, texts)] } ?? [])
+            + (state.vault.map { vaultCommands($0, context) } ?? [])
             + (state.rememberedApprovals.map { rememberedCommands($0, texts) } ?? [])
             + helpCommands(context)
             + state.editedFiles.map { editedFileCommand($0, now: state.now, texts: texts) }
@@ -108,6 +109,26 @@ public enum CommandCatalog {
         return Command(
             id: id, title: template(["name": project.name]), subtitle: nil, group: .configuration, shortcut: nil,
             isCurrent: false)
+    }
+
+    /// F11: the panel, closing it when open, the recovery copy, and one reassign per missing project.
+    private static func vaultCommands(_ vault: VaultCatalogState, _ context: Context) -> [Command] {
+        let ids = CommandID.vault.filter { $0 != .vaultClose || vault.isOpen }
+        let reassign = vault.current.map { name in
+            vault.missing.map { project in
+                Command(
+                    id: .vaultReassign(project),
+                    title: context.texts.reassignVault(["name": name]),
+                    subtitle: project.path, group: .configuration, shortcut: nil, isCurrent: false)
+            }
+        }
+        let files = vault.files.filter { $0.environment != nil }.map { file in
+            Command(
+                id: .vaultMigrate(file.path), title: context.texts.vaultFiles.migrate(["file": file.name]),
+                subtitle: context.texts.vaultFiles.detail(file), group: .configuration, shortcut: nil,
+                isCurrent: false)
+        }
+        return ids.map { context.titled($0, group: .configuration) } + files + (reassign ?? [])
     }
 
     /// "reminder.service.ts", "línea 42 · hace 2 min".
@@ -366,6 +387,8 @@ public struct CatalogState: Sendable {
     public var projects: CatalogProjects?
     /// A1: the commands approved for good in the focused pane's project; nil without a pane.
     public var rememberedApprovals: RememberedApprovalsState?
+    /// F11: the vault's state, nil while it is not composed.
+    public var vault: VaultCatalogState?
 
     public init(
         workspaces: WorkspaceSet, savedLayouts: [NamedLayoutSummary] = [],
@@ -476,5 +499,22 @@ public struct CatalogProjects: Equatable, Sendable {
         self.listings = listings
         self.home = home
         self.saveRoot = saveRoot
+    }
+}
+
+/// F11: what ⌘K needs to know of the vault: whether it is open, the projects whose folder no longer exists, and the
+/// focused pane's project, which a reassign moves them to.
+public struct VaultCatalogState: Equatable, Sendable {
+    public let isOpen: Bool
+    public let missing: [ProjectKey]
+    public let current: String?
+    /// The `.env*` files at the focused pane's checkout root: each one but templates can be migrated.
+    public let files: [MigratableEnvFile]
+
+    public init(isOpen: Bool, missing: [ProjectKey] = [], current: String? = nil, files: [MigratableEnvFile] = []) {
+        self.isOpen = isOpen
+        self.missing = missing
+        self.current = current
+        self.files = files
     }
 }

@@ -97,6 +97,11 @@ struct StatusMessage: Equatable {
     }
 
     /// F6: what "Abrir en Neovim" could not do (nothing edited yet).
+    /// F11: how a migration went, from the vault's texts.
+    static func vault(_ text: String) -> StatusMessage {
+        StatusMessage(text: text, isTransient: true)
+    }
+
     static func editor(_ text: String) -> StatusMessage {
         StatusMessage(text: text, isTransient: true)
     }

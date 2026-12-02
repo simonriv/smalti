@@ -30,6 +30,8 @@ public actor ClaudeTranscripts: AgentTranscripts {
     /// Index writes done; with agents working, changes come every few seconds and are written every 30 s at most.
     public private(set) var indexWrites = 0
     private var hasUnsavedChanges = false
+    /// F11 (review 2): the vault's masker for tool summaries, applied before they reach the index on disk.
+    private var mask: @Sendable (String) -> String = { $0 }
     private var lastWrite: Date?
 
     public static let writeInterval: TimeInterval = 30
@@ -43,6 +45,11 @@ public actor ClaudeTranscripts: AgentTranscripts {
         self.indexFile = indexFile
         self.now = now
         self.readBudget = readBudget
+    }
+
+    /// F11: tool summaries folded from now on pass `mask` before they are kept or written to the index.
+    public func masking(with mask: @escaping @Sendable (String) -> String) {
+        self.mask = mask
     }
 
     public func activity(since: Date) async throws(TranscriptError) -> TranscriptActivity {
@@ -206,6 +213,7 @@ public actor ClaudeTranscripts: AgentTranscripts {
         let session = item.file.sessionID
         let claimed = index.owners.claim(item.records, for: session)
         index.sessions[session] = (index.sessions[session] ?? SessionActivity(sessionID: session)).folding(claimed)
+            .maskingSummaries(mask)
         var entry =
             index.files[item.file.url.path]
             ?? TranscriptIndex.FileEntry(

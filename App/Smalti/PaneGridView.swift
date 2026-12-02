@@ -89,6 +89,7 @@ final class PaneGridView: NSView {
         var context = HeaderContext(keymap: state.config.keys, home: state.home, now: .now, texts: .current)
         context.agentDetails = state.observatory?.paneDetails ?? [:]
         context.promptHeaders = state.promptHeaders
+        context.vaultRuns = state.vaultRuns
         for pane in workspace.panes.map(\.id) {
             let container = containers[pane] ?? newContainer(for: pane, at: frames[pane])
             if let view = views(pane) { container.embed(view) }

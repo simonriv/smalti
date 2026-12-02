@@ -11,6 +11,9 @@ import Synchronization
 ///
 /// F7.5: a `guard` request also reports its `PreToolUse` event, then becomes a `GuardRequest` and keeps its
 /// connection open until the app replies (at most `guardWaitSeconds`); stopping the server denies every open one.
+///
+/// F11: a `vault` request from a trusted caller (`acceptVault(_:)`) becomes a `VaultCall`; its connection stays open
+/// while the child runs and ends in one `VaultCallEnd`. An untrusted caller is refused without a call.
 @MainActor
 public final class UnixSocketTelemetry: TelemetrySource, GuardRequests, ReviewActions {
     /// How long a guard connection waits for the app's decision before it is denied.
@@ -25,6 +28,11 @@ public final class UnixSocketTelemetry: TelemetrySource, GuardRequests, ReviewAc
     private let cancelled = AsyncStream<UUID>.makeStream()
     private let reviews = AsyncStream<ReviewActionRequest>.makeStream()
     private let waiters = GuardWaiters()
+    private let vaultCallStream = AsyncStream<VaultCall>.makeStream()
+    private let vaultEndStream = AsyncStream<VaultCallEnd>.makeStream()
+    private let vaultRefusalStream = AsyncStream<VaultCallInfo>.makeStream()
+    private let vaultWaiters = VaultWaiters()
+    private let vaultGate = VaultGate()
     private let texts: GuardTexts
 
     /// `texts` words the denials the server answers itself (app closing, too many waiting, cancelled).
@@ -33,7 +41,10 @@ public final class UnixSocketTelemetry: TelemetrySource, GuardRequests, ReviewAc
         self.texts = texts
         let delivery = Delivery(
             events: stream.continuation, guards: guards.continuation, cancelled: cancelled.continuation,
-            reviews: reviews.continuation, waiters: waiters, clock: clock, texts: texts)
+            reviews: reviews.continuation, waiters: waiters, clock: clock, texts: texts,
+            vault: VaultDelivery(
+                calls: vaultCallStream.continuation, ends: vaultEndStream.continuation,
+                refusals: vaultRefusalStream.continuation, waiters: vaultWaiters, gate: vaultGate))
         listener = try SocketListener(path: path) { line, client in delivery.answer(line, client: client) }
     }
 
@@ -45,10 +56,25 @@ public final class UnixSocketTelemetry: TelemetrySource, GuardRequests, ReviewAc
 
     public func reviewActions() -> AsyncStream<ReviewActionRequest> { reviews.stream }
 
+    /// From now on `vault` requests from callers `socket.verifier` trusts reach `vaultCalls()`.
+    public func acceptVault(_ socket: VaultSocket) {
+        vaultGate.current = socket
+    }
+
+    public func vaultCalls() -> AsyncStream<VaultCall> { vaultCallStream.stream }
+
+    public func vaultEnds() -> AsyncStream<VaultCallEnd> { vaultEndStream.stream }
+
+    /// Requests refused because the caller is not the bundle's `smalti`, for the audit.
+    public func vaultRefusals() -> AsyncStream<VaultCallInfo> { vaultRefusalStream.stream }
+
     /// Stops listening, denies the guard connections still waiting and removes the socket file.
     public func stop() {
         listener.stop()
         waiters.close(texts.unreachable)
+        vaultWaiters.close()
+        vaultCallStream.continuation.finish()
+        vaultRefusalStream.continuation.finish()
         stream.continuation.finish()
         guards.continuation.finish()
         cancelled.continuation.finish()
@@ -65,24 +91,27 @@ private struct Delivery: Sendable {
     let waiters: GuardWaiters
     let clock: @Sendable () -> Date
     let texts: GuardTexts
+    let vault: VaultDelivery
 
-    func answer(_ line: Data, client: Int32) -> IPCResponse {
+    func answer(_ line: Data, client: Int32) -> SocketAnswer {
         do {
             let request = try IPCCodec.decodeRequest(line)
-            guard request.version == IPCLimits.version else { return unsupported(request) }
+            guard request.version == IPCLimits.version else { return .ipc(unsupported(request)) }
             switch request.kind {
             case IPCRequest.eventKind:
                 events.yield(try HookPayloadTranslator.event(request, at: clock()))
-                return IPCResponse(ok: true, error: nil)
+                return .ipc(IPCResponse(ok: true, error: nil))
             case IPCRequest.guardKind:
-                return try decide(request, client: client)
+                return .ipc(try decide(request, client: client))
             case IPCRequest.reviewKind:
-                return review(request)
+                return .ipc(review(request))
+            case IPCRequest.vaultKind:
+                return vault.answer(request, client: client) { Self.hasHungUp(client) }
             default:
-                return unsupported(request)
+                return .ipc(unsupported(request))
             }
         } catch {
-            return IPCResponse(ok: false, error: String(describing: error))
+            return .ipc(IPCResponse(ok: false, error: String(describing: error)))
         }
     }
 
@@ -208,7 +237,7 @@ private final class SocketListener: @unchecked Sendable {
     private let connections = DispatchQueue(label: "dev.simonriv.smalti.ipc.connections", attributes: .concurrent)
     private let stopped = Mutex(false)
 
-    init(path: String, handle: @escaping @Sendable (Data, Int32) -> IPCResponse) throws(IPCError) {
+    init(path: String, handle: @escaping @Sendable (Data, Int32) -> SocketAnswer) throws(IPCError) {
         try UnixSocketFile.checkLength(path)
         try UnixSocketFile.claim(path)
         self.path = path
@@ -250,7 +279,7 @@ private final class SocketListener: @unchecked Sendable {
         unlink(path)
     }
 
-    private static func serve(_ client: Int32, handle: (Data, Int32) -> IPCResponse) {
+    private static func serve(_ client: Int32, handle: (Data, Int32) -> SocketAnswer) {
         guard client >= 0 else { return }
         defer { close(client) }
         // A client that hangs up early (a probe, a killed CLI) must not take the app down with SIGPIPE.
@@ -258,11 +287,16 @@ private final class SocketListener: @unchecked Sendable {
         setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         var timeout = timeval(tv_sec: readTimeoutSeconds, tv_usec: 0)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
-        let response =
+        let answer =
             readLine(client).map { handle($0, client) }
-            ?? IPCResponse(ok: false, error: "message over \(IPCLimits.maxMessageBytes) bytes")
-        guard let data = try? IPCCodec.encode(response) else { return }
-        _ = data.withUnsafeBytes { write(client, $0.baseAddress, data.count) }
+            ?? .ipc(IPCResponse(ok: false, error: "message over \(IPCLimits.maxMessageBytes) bytes"))
+        _ = answer.line.withUnsafeBytes { write(client, $0.baseAddress, answer.line.count) }
+        guard let afterward = answer.afterward else { return }
+        // F11: the child may run for hours; the CLI's last line (or its hang-up) ends the call.
+        var forever = timeval(tv_sec: 0, tv_usec: 0)
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &forever, socklen_t(MemoryLayout<timeval>.size))
+        let last = readLine(client)
+        afterward(last?.isEmpty == false ? last : nil)
     }
 
     /// The request up to its newline or the end of the stream; nil when it exceeds the limit.

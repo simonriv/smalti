@@ -74,6 +74,16 @@ public struct SessionActivity: Codable, Equatable, Sendable {
         self.sessionID = sessionID
     }
 
+    /// F11: the same session with each recent tool's summary passed through `mask`, for the Observatory to show.
+    public func maskingSummaries(_ mask: (String) -> String) -> SessionActivity {
+        var copy = self
+        copy.recentTools = recentTools.map {
+            RecentTool(
+                id: $0.id, name: $0.name, summary: mask($0.summary), startedAt: $0.startedAt, outcome: $0.outcome)
+        }
+        return copy
+    }
+
     public func folding(_ records: [TranscriptRecord]) -> SessionActivity {
         records.reduce(into: self) { $0.apply($1) }
     }

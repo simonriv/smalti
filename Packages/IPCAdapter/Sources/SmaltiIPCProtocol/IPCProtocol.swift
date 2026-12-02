@@ -21,6 +21,8 @@ public struct IPCRequest: Equatable, Sendable {
     public static let guardKind = "guard"
     /// F10: `smalti review <action> --id <id>` from Neovim's review script; `hook` carries the action.
     public static let reviewKind = "review"
+    /// F11: `smalti run` asks for its references' values; see `VaultWire`.
+    public static let vaultKind = "vault"
 
     public init(pane: String, hook: String, payload: Data) {
         self.init(version: IPCLimits.version, kind: Self.eventKind, pane: pane, hook: hook, payload: payload)

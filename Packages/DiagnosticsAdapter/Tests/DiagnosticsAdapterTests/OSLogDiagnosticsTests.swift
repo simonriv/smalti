@@ -31,6 +31,22 @@ struct OSLogDiagnosticsTests {
         #expect(entry?.contains(offset) == true)
     }
 
+    /// F11 (C1): a value the vault knows leaves the export masked, as everything Smalti hands out.
+    @Test func exportPassesEachLineThroughTheMask() async throws {
+        let secret = "tok-\(UUID().uuidString)"
+        Logger(subsystem: subsystem, category: "tests").error("leaked \(secret, privacy: .public)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appending(path: "masked.log")
+        let log = OSLogDiagnostics(
+            subsystem: subsystem, mask: { $0.replacingOccurrences(of: secret, with: "smalti://x/K") })
+
+        try await log.export(to: file, heading: "Smalti")
+
+        let text = try String(contentsOf: file, encoding: .utf8)
+        #expect(!text.contains(secret))
+        #expect(text.contains("leaked smalti://x/K"))
+    }
+
     @Test func exportWritesEntriesOfThisProcess() async throws {
         let marker = "marca-\(UUID().uuidString)"
         Logger(subsystem: subsystem, category: "tests").error("registro de prueba \(marker, privacy: .public)")

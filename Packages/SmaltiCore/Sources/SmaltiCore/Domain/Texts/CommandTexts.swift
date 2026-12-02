@@ -41,6 +41,9 @@ public struct CommandTexts: Sendable, Equatable {
     public let guards: GuardTexts
     /// F10: ⌘K's review entries.
     public let reviews: ReviewTexts
+    /// F11: "Reasignar a {name}…", with the missing project's folder as its subtitle.
+    public let reassignVault: TextTemplate
+    public let vaultFiles: VaultFileTexts
     /// The started title of a GitHub issue: "Fallo: " / "Idea: ".
     public let feedbackTitles: [FeedbackKind: String]
 
@@ -78,7 +81,9 @@ public struct CommandTexts: Sendable, Equatable {
             .timelineToggle: "Abrir el timeline", .timelineSearch: "Buscar en las sesiones del proyecto",
             .timelineCopy: "Copiar íntegro lo elegido del timeline", .timelineCopyCall: "Copiar la llamada elegida",
             .workspaceRename: "Renombrar workspace…", .workspaceClose: "Cerrar workspace",
-            .configReload: "Recargar configuración",
+            .configReload: "Recargar configuración", .vaultToggle: "Baúl de secretos…",
+            .vaultClose: "Cerrar el baúl", .vaultExport: "Exportar copia de recuperación…",
+            .vaultImport: "Importar copia de recuperación…",
         ],
         groups: [
             .approvals: "Esperan tu aprobación", .projects: "Proyectos", .tiling: "Tiling", .panes: "Paneles",
@@ -106,7 +111,7 @@ public struct CommandTexts: Sendable, Equatable {
         forgetApproval: "Olvidar “{quote}” en {name}", editedFileSubtitle: "línea {line} · {elapsed}",
         integrations: .spanish, openProject: "Abrir proyecto “{name}”",
         saveProjectSubtitle: "escribe .smalti/layout.json en {root}", projects: .spanish, time: .spanish,
-        guards: .spanish, reviews: .spanish,
+        guards: .spanish, reviews: .spanish, reassignVault: "Reasignar a {name}…", vaultFiles: .spanish,
         feedbackTitles: [.bug: "Fallo: ", .idea: "Idea: "])
 
     public static let english = CommandTexts(
@@ -141,7 +146,8 @@ public struct CommandTexts: Sendable, Equatable {
             .timelineToggle: "Open the Timeline", .timelineSearch: "Search This Project’s Sessions",
             .timelineCopy: "Copy the Selected Timeline Item Whole", .timelineCopyCall: "Copy the Selected Call",
             .workspaceRename: "Rename Workspace…", .workspaceClose: "Close Workspace",
-            .configReload: "Reload Configuration",
+            .configReload: "Reload Configuration", .vaultToggle: "Secrets Vault…", .vaultClose: "Close the Vault",
+            .vaultExport: "Export Recovery Copy…", .vaultImport: "Import Recovery Copy…",
         ],
         groups: [
             .approvals: "Waiting for your approval", .projects: "Projects", .tiling: "Tiling", .panes: "Panes",
@@ -167,6 +173,6 @@ public struct CommandTexts: Sendable, Equatable {
         forgetApproval: "Forget “{quote}” in {name}", editedFileSubtitle: "line {line} · {elapsed}",
         integrations: .english, openProject: "Open Project “{name}”",
         saveProjectSubtitle: "writes .smalti/layout.json in {root}", projects: .english, time: .english,
-        guards: .english, reviews: .english,
+        guards: .english, reviews: .english, reassignVault: "Reassign to {name}…", vaultFiles: .english,
         feedbackTitles: [.bug: "Bug: ", .idea: "Idea: "])
 }

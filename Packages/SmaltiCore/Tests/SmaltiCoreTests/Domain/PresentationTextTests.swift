@@ -52,6 +52,23 @@ struct PresentationTextTests {
         #expect(header.directory == "xolken · main +2")
     }
 
+    /// F11: while a `smalti run` of the pane holds secrets, its header shows the lock.
+    @Test func aRunWithSecretsShowsTheLock() throws {
+        let pane = Pane(id: PaneID(), workingDirectory: home)
+        var context = HeaderContext(keymap: .standard, home: home, now: .now, texts: .spanish)
+        context.vaultRuns = [pane.id]
+
+        #expect(PaneHeaderContent(pane, index: 1, context: context).hasVaultRun)
+    }
+
+    @Test func noRunNoLock() throws {
+        let pane = Pane(id: PaneID(), workingDirectory: home)
+        var context = HeaderContext(keymap: .standard, home: home, now: .now, texts: .spanish)
+        context.vaultRuns = [PaneID()]
+
+        #expect(!PaneHeaderContent(pane, index: 1, context: context).hasVaultRun)
+    }
+
     @Test func headerWithoutIndexHasNoShortcut() throws {
         let pane = Pane(id: PaneID(), workingDirectory: home).applying(.titleChanged("vim notes.md"))
 

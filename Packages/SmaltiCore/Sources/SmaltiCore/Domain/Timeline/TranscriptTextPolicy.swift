@@ -17,3 +17,15 @@ public struct VerbatimText: TranscriptTextPolicy {
 
     public func shown(_ text: String, as context: TranscriptTextContext) -> String { text }
 }
+
+/// F11's policy (C9): every transcript text passes the vault's masker, read at each text, so a secret added while
+/// the timeline is open is masked from the next paint on.
+public struct MaskedText: TranscriptTextPolicy {
+    private let masker: @Sendable () -> SecretMasker
+
+    public init(_ masker: @escaping @Sendable () -> SecretMasker) {
+        self.masker = masker
+    }
+
+    public func shown(_ text: String, as context: TranscriptTextContext) -> String { masker().masked(text) }
+}

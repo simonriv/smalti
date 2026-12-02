@@ -7,13 +7,16 @@ public enum HelpCatalog {
     }
 
     /// Entries whose title fuzzy-matches `query`, or whose command id contains it; sections left empty are dropped. A
-    /// blank query keeps everything.
+    /// blank query keeps everything. A sentence (a row without keys, as the privacy and vault lines) must contain the
+    /// query: a long sentence holds almost any letters in order.
     public static func filtered(_ sections: [HelpSection], query: String) -> [HelpSection] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return sections }
         return sections.compactMap { section in
             let kept = section.entries.filter {
-                fuzzyScore(trimmed, in: $0.title) != nil || $0.commandName?.contains(trimmed.lowercased()) == true
+                ($0.keys.isEmpty
+                    ? $0.title.localizedStandardContains(trimmed) : fuzzyScore(trimmed, in: $0.title) != nil)
+                    || $0.commandName?.contains(trimmed.lowercased()) == true
             }
             return kept.isEmpty ? nil : HelpSection(title: section.title, entries: kept)
         }
@@ -34,6 +37,9 @@ private struct Rows {
         case .tiling: tiling
         case .agents: agents
         case .processes: CommandID.processes.map(titled)
+        case .vault:
+            CommandID.vault.map(titled)
+                + texts.vaultLines.map { HelpEntry(title: $0, keys: "", command: nil, covers: []) }
         case .prompt: prompt
         case .mouse: mouse
         case .configuration: configuration

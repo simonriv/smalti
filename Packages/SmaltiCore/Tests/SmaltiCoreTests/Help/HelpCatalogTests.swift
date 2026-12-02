@@ -22,7 +22,8 @@ struct HelpCatalogTests {
         #expect(
             sections.map(\.title) == [
                 "Ventanas y workspaces", "Paneles", "Terminal", "Buscar", "Tiling", "Agentes y observatorio",
-                "Procesos y puertos", "En el prompt", "Ratón", "Configuración y ayuda", "Privacidad",
+                "Procesos y puertos", "Baúl de secretos", "En el prompt", "Ratón", "Configuración y ayuda",
+                "Privacidad",
             ])
     }
 
@@ -54,6 +55,21 @@ struct HelpCatalogTests {
         .keys
 
         #expect(keys == "⌥⌘→ ⌥⌘↑ ⌥⌘↓")
+    }
+
+    /// F11: the vault's commands, then how `smalti run` meets Docker, `override: true` and an agent's sandbox.
+    @Test func vaultSectionExplainsWhereReferencesAreNotReplaced() throws {
+        let vault = try #require(sections.first { $0.title == "Baúl de secretos" })
+
+        #expect(vault.entries.first?.title == "Baúl de secretos…")
+        #expect(vault.entries.first?.keys == "⇧⌘B")
+        let lines = vault.entries.filter { $0.command == nil }.map(\.title)
+        #expect(lines.count == 4)
+        #expect(lines.contains { $0.contains("smalti run --") })
+        #expect(lines.contains { $0.contains("environment: [DATABASE_URL]") && $0.contains("env_file") })
+        #expect(lines.contains { $0.contains("override: true") && $0.contains("dotenv_values()") })
+        #expect(lines.contains { $0.contains("allowUnixSockets") })
+        #expect(HelpTexts.english.vaultLines.count == 4)
     }
 
     @Test func helpFixedSectionsPresent() {

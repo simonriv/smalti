@@ -22,6 +22,17 @@ struct SaveSessionTests {
 
     private var save: SaveSession { SaveSession(archive: archive, transcripts: archive, scrollback: scrollback) }
 
+    /// F11: the kept scrollback passes the vault's masker first; the line count is the masked text's.
+    @Test func keptScrollbackIsMasked() {
+        scrollback.contents[shell.id] = Scrollback(text: "token tok-0123456789\nok", format: .vt)
+        var masked = save
+        masked.mask = { $0.replacingOccurrences(of: "tok-0123456789", with: "smalti://default/KEY") }
+
+        _ = masked.saveWithScrollback(of: set, at: SessionFixtures.savedAt)
+
+        #expect(archive.transcripts[shell.id] == Scrollback(text: "token smalti://default/KEY\nok", format: .vt))
+    }
+
     @Test func saveStructureWritesSnapshotWithoutExporting() {
         let outcome = save.saveStructure(of: set, at: SessionFixtures.savedAt)
 

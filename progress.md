@@ -594,3 +594,34 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 #### Bloque 4 · Cierre
 - [x] T12 · Capturas, checklist (`docs/specs/F10-checklist.md`), GPU en reposo 0,4 %, revisión final (1 crítico, 2 importantes, 8 menores, corregidos), mutación de cierre 93,4 %
 - [x] T13 · 0.10.0 (notas en `docs/releases/v0.10.0.md`), PRs #72 y #73, tag `v0.10.0`, release en verde, appcast (smalti-web #22), docs (smalti-web #21), tap (#9) y el diario actualizado por Sparkle a 0.10.0 (build 1000)
+
+## F11 · Baúl de secretos
+
+### Spec
+- [x] Aprobada (2026-12-02, `docs/specs/F11-baul.md`): referencias en el `.env`, baúl con la Secure Enclave (el Keychain con Touch ID no funciona con firma ad hoc), `smalti run` con salida filtrada, solo el `smalti` del bundle recibe valores, copia de recuperación
+
+### Plan
+- [x] `docs/plans/F11-baul.md`
+
+#### Bloque 1 · Dominio
+- [x] T1 · Vocabulario y `[vault]`
+- [x] T2 · `EnvFile` y el plan de migración
+- [x] T3 · Filtro en streaming y huellas
+- [x] T4 · Proyecto, sesión del baúl y resolver
+- [x] T5 · Migrar, gestionar, recuperar, textos y guardia
+#### Bloque 2 · Adaptadores y CLI
+- [x] T6 · `SecureEnclaveVaultAdapter`
+- [x] T7 · Auditoría en disco
+- [x] T8 · Petición `vault` y verificación del que llama
+- [x] T9 · `smalti run`
+- [x] Revisión intermedia 1 (1 crítico, 5 importantes, 4 menores, corregidos) + mutación 88,1 %
+#### Bloque 3 · App
+- [x] T10 · Maqueta
+- [x] T11 · Composición, Touch ID y respuestas al CLI
+- [x] T12 · Panel del baúl y ⌘K
+- [x] T13 · Migración desde ⌘K
+- [x] T14 · Enmascarar lo guardado, ayuda y textos
+- [x] Revisión intermedia 2 (5 importantes, 6 menores y 2 huecos de C1/C9, corregidos) + regresión 85/85 + mutación 89,3 %
+#### Bloque 4 · Cierre
+- [x] T15 · Checklist (`docs/specs/F11-checklist.md`), capturas, C6 0,27 ms, GPU en reposo 1,5 %, revisión final (2 críticos, 2 importantes, 7 menores; corregidos los críticos, los importantes y 3 menores), mutación de cierre 100 %
+- [ ] T16 · 0.11.0 (notas en `docs/releases/v0.11.0.md`), PRs, release y despliegue
