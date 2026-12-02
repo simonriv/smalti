@@ -9,6 +9,15 @@ struct SecretVariantsTests {
         SecretVariants.fragments(of: Array(value.utf8)).map { String(decoding: $0, as: UTF8.self) }
     }
 
+    /// Final review (C4): a terminal turns `\n` into `\r\n`, so a multi-line value printed through the child's PTY
+    /// reaches the filter with `\r\n`.
+    @Test func multiLineValueAlsoCountsWithTerminalLineEnds() {
+        #expect(
+            fragments("-----BEGIN KEY-----\nMIIBkey\n-----END-----").contains(
+                "-----BEGIN KEY-----\r\nMIIBkey\r\n-----END-----"))
+        #expect(fragments("a\r\nb-value").filter { $0.contains("\r\r") }.isEmpty)
+    }
+
     @Test func valueItselfComesFirst() {
         #expect(fragments("sk_live_123").first == "sk_live_123")
     }

@@ -486,7 +486,7 @@ final class AppComposition {
                 approvals?.settings = guardSettings(config.guards)
                 scheduleApprovalExpiry()
                 reviews?.settings = config.review
-                vault?.session.update(config.vault)
+                vault?.apply(config.vault)
                 // Review 2: turning the review off leaves an open one waiting for its decision; say so.
                 if !config.review.isEnabled, reviews?.allPending.isEmpty == false {
                     composition.controller.report(ReviewTexts.current.stillOpenAfterDisable)

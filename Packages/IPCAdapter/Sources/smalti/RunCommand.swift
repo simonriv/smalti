@@ -73,12 +73,8 @@ enum RunCommand {
             leave(texts.runUnavailable, status: 69)
         }
         let secrets = SecretBuffers(values)
-        guard environment[filteredVariable] != OutputIdentity.current() else {
-            // An outer `smalti run` already filters where this output goes: no second filter. Anywhere else (a
-            // file, a pipe an agent reads) the output is filtered again (review 1, I4).
-            channel.finish(nil)
-            become(argv, environment: EnvironmentBlock(plain: environment, secrets: secrets.values), texts: texts)
-        }
+        // Final review (C4): an inner run always filters its own values, even under an outer run writing to the same
+        // place: the outer filter only knows the outer run's values.
         let status = filtered(
             argv, secrets: secrets, references: references, environment: environment, channel: channel, texts: texts)
         secrets.wipe()
@@ -187,13 +183,9 @@ enum RunCommand {
     }
 }
 
-/// Where stdout and stderr go, as `device:inode` pairs: an outer `smalti run` exports its child's, and an inner one
-/// whose output goes to the same places knows it is already filtered.
+/// Where stdout and stderr go, as `device:inode` pairs: a `smalti run` exports its child's, so the child knows its
+/// output is filtered. An inner run filters its own values anyway (final review).
 enum OutputIdentity {
-    static func current() -> String {
-        of([STDOUT_FILENO, STDERR_FILENO])
-    }
-
     static func of(_ descriptors: [Int32]) -> String {
         descriptors.map { fd in
             var info = stat()

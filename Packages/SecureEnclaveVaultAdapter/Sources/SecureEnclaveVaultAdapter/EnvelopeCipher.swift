@@ -61,10 +61,9 @@ enum PrivateFile {
         do {
             try manager.createDirectory(at: folder, withIntermediateDirectories: true)
             try manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
-            guard
-                manager.createFile(
-                    atPath: temporary.path, contents: Data(bytes), attributes: [.posixPermissions: 0o600])
-            else { throw CocoaError(.fileWriteUnknown) }
+            // On disk before the rename: a power cut after a migration must not keep the `.env`'s references and lose
+            // the vault that holds their values (review 1, M9; the final review found this call missing).
+            try durablyWrite(bytes, to: temporary.path)
             guard rename(temporary.path, file.path) == 0 else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }

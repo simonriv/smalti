@@ -123,4 +123,6 @@ public enum VaultError: Error, Equatable, Sendable {
     case valuesStillInFile([String])
     /// The `.env` changed between the confirmation and the migration.
     case fileChanged(String)
+    /// A migration would overwrite these variables, already in the vault with another value (final review).
+    case alreadyInVault([String])
 }

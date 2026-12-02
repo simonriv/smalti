@@ -49,6 +49,9 @@ public struct VaultPanelTexts: Sendable, Equatable {
         case .weakPassphrase: vault.weakPassphrase(["count": String(RecoveryCopy.minimumPassphraseLength)])
         case .wrongPassphrase: vault.wrongPassphrase
         case .unreadable(let operation, let cause): notices.failed(["cause": operation + ": " + cause])
+        case .fileChanged: vault.fileChanged
+        case .valuesStillInFile(let names): vault.valuesStillInFile(["names": names.joined(separator: ", ")])
+        case .alreadyInVault(let names): vault.alreadyInVault(names.count, ["names": names.joined(separator: ", ")])
         default: notices.failed(["cause": ResolveSecrets.code(of: error)])
         }
     }

@@ -92,7 +92,14 @@ public final class MigrateEnvFile {
         let leftovers = plan.leftovers(in: plan.rewritten)
         guard leftovers.isEmpty else { throw .valuesStillInFile(leftovers.map(\.raw)) }
         let date = now()
-        try await session.update(reason: reason) { vault in
+        try await session.update(reason: reason) { (vault) throws(VaultError) in
+            // Final review: `.env.local` after `.env` (both `default`) must not overwrite a value silently.
+            let taken = plan.secrets.filter { name, value in
+                let stored = vault.record(
+                    SecretReference(environment: plan.environment, name: name), in: preview.project)
+                return stored.map { $0.value != Array(value.utf8) } ?? false
+            }
+            guard taken.isEmpty else { throw .alreadyInVault(taken.map(\.key.raw).sorted()) }
             for (name, value) in plan.secrets {
                 let reference = SecretReference(environment: plan.environment, name: name)
                 vault.set(Array(value.utf8), for: reference, in: preview.project, at: date)

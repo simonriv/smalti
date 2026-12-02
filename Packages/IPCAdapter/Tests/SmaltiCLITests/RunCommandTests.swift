@@ -212,18 +212,24 @@ struct RunCommandTests {
 
     /// An inner `smalti run` whose output goes through the outer filter becomes its program (no second filter):
     /// the inner program's parent is the outer child's shell, not an inner `smalti`.
-    @Test func aNestedRunUnderTheSameFilterDoesNotFilterAgain() async throws {
+    /// Final review (C4): an inner run under an outer one, writing where the outer writes, still masks its own
+    /// values: the outer filter only knows the outer run's.
+    @Test func aNestedRunUnderTheSameFilterMasksItsOwnValues() async throws {
         try Data("K=smalti://default/K\n".utf8).write(to: folder.appending(path: "other.env"))
-        let app = try app()
+        // Each variable its own value: the outer run (DB) does not know K's.
+        let app = try FakeVaultApp(in: folder) { info in
+            .success(
+                Dictionary(uniqueKeysWithValues: info.references.keys.map { ($0, Array("value-of-\($0)-123".utf8)) }))
+        }
         defer { app.stop() }
-        let script = #""$SMALTI_CLI" run --env-file other.env -- /bin/sh -c 'echo "inner $PPID"'; echo "outer $$""#
+        let inner = #""$SMALTI_CLI" run --env-file other.env -- /bin/sh -c 'echo "inner $K"'"#
+        let script = "\"$SMALTI_CLI\" run -- /bin/sh -c '\(inner.replacingOccurrences(of: "'", with: "'\\''"))'"
 
         let outcome = try await RunHarness.run(
             ["/bin/sh", "-c", script], environment: environment(app, ["SMALTI_CLI": RunHarness.binary]), in: folder)
 
-        let lines = outcome.stdout.split(separator: "\n")
-        #expect(lines.count == 2)
-        #expect(lines.first?.dropFirst(6) == lines.last?.dropFirst(6), "\(outcome.stdout)")
+        #expect(outcome.status == 0, "\(outcome.stderr)")
+        #expect(outcome.stdout == "inner smalti://default/K\n", "\(outcome.stdout)")
     }
 
     /// Review 1 (I4): an inner run whose output does not go through the outer filter (a file, a pipe an agent

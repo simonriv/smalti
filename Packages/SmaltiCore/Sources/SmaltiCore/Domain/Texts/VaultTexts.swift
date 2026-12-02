@@ -27,6 +27,7 @@ public struct VaultTexts: Sendable, Equatable {
     public let recoveryReminder: String
     public let valuesStillInFile: TextTemplate
     public let fileChanged: String
+    public let alreadyInVault: PluralText
     public let weakPassphrase: TextTemplate
     public let wrongPassphrase: String
 
@@ -68,6 +69,9 @@ public struct VaultTexts: Sendable, Equatable {
         valuesStillInFile:
             "El valor de {names} sigue escrito en otra parte del archivo (¿un comentario?). Bórralo y vuelve a intentarlo.",
         fileChanged: "El archivo cambió desde que se abrió la confirmación. Vuelve a abrirla.",
+        alreadyInVault: PluralText(
+            one: "{names} ya está en el baúl con otro valor: cambia el entorno (⇥) o exclúyela.",
+            other: "{names} ya están en el baúl con otro valor: cambia el entorno (⇥) o exclúyelas."),
         weakPassphrase: "La frase debe tener al menos {count} caracteres.",
         wrongPassphrase: "La frase no abre esta copia de recuperación.")
 
@@ -107,6 +111,9 @@ public struct VaultTexts: Sendable, Equatable {
         valuesStillInFile:
             "The value of {names} is still written elsewhere in the file (a comment?). Remove it and try again.",
         fileChanged: "The file changed since the confirmation opened. Open it again.",
+        alreadyInVault: PluralText(
+            one: "{names} is already in the vault with another value: change the environment (⇥) or exclude it.",
+            other: "{names} are already in the vault with other values: change the environment (⇥) or exclude them."),
         weakPassphrase: "The passphrase needs at least {count} characters.",
         wrongPassphrase: "The passphrase does not open this recovery copy.")
 

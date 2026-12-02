@@ -55,9 +55,11 @@ final class VaultRecoveryFiles {
         guard descriptor >= 0 else { return .failure(Self.failure(path, errno)) }
         let written = bytes.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
         let synced = fsync(descriptor)
+        // `close` may change errno: keep the failure's own (final review).
+        let writeError = written == bytes.count && synced == 0 ? 0 : errno
         close(descriptor)
-        guard written == bytes.count, synced == 0, rename(temporary.path(percentEncoded: false), path) == 0 else {
-            let code = errno
+        guard writeError == 0, rename(temporary.path(percentEncoded: false), path) == 0 else {
+            let code = writeError != 0 ? writeError : errno
             unlink(temporary.path(percentEncoded: false))
             return .failure(Self.failure(path, code))
         }

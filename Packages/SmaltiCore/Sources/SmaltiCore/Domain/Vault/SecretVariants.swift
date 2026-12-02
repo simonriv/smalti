@@ -1,16 +1,28 @@
-/// Which pieces of a secret count as that secret when masking (spec F11): the value, its percent-encoded and
-/// JSON-escaped forms and, for a URL with a password, the password alone (decoded and as written). Fragments
-/// shorter than `minimumLength` are dropped: they are too common to mask without hiding ordinary text.
+/// Which pieces of a secret count as that secret when masking (spec F11): the value, as a terminal prints it, its
+/// percent-encoded and JSON-escaped forms and, for a URL with a password, the password alone (decoded and as
+/// written). Fragments shorter than `minimumLength` are dropped: they are too common to mask without hiding ordinary
+/// text.
 public enum SecretVariants {
     public static let minimumLength = 6
 
     public static func fragments(of value: [UInt8]) -> [[UInt8]] {
         var found: [[UInt8]] = []
-        for candidate in [value, percentEncoded(value), jsonEscaped(value)] + urlPassword(in: value)
+        for candidate in [value, terminalLineEnds(value), percentEncoded(value), jsonEscaped(value)]
+            + urlPassword(in: value)
         where candidate.count >= minimumLength && !found.contains(candidate) {
             found.append(candidate)
         }
         return found
+    }
+
+    /// The value as a terminal prints it: each bare `\n` as `\r\n` (the child's PTY has `ONLCR` on; final review).
+    static func terminalLineEnds(_ value: [UInt8]) -> [UInt8] {
+        var result: [UInt8] = []
+        for byte in value {
+            if byte == UInt8(ascii: "\n"), result.last != UInt8(ascii: "\r") { result.append(UInt8(ascii: "\r")) }
+            result.append(byte)
+        }
+        return result
     }
 
     /// Every byte outside RFC 3986's unreserved set as `%XX`.

@@ -147,6 +147,7 @@ final class VaultPanelView: NSView, NSTextFieldDelegate {
     private func footer() -> NSView {
         let timeline = theme.timeline
         keys.spacing = timeline.footerGap
+        keys.setClippingResistancePriority(.defaultLow, for: .horizontal)
         notice.font = theme.interfaceFont(size: timeline.smallFontSize)
         notice.textColor = theme.text.primary.nsColor
         notice.lineBreakMode = .byTruncatingHead
@@ -237,13 +238,17 @@ final class VaultPanelView: NSView, NSTextFieldDelegate {
     }
 
     private func showKeys(_ hints: [VaultKeyHint]) {
-        keys.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        keys.views.forEach(keys.removeView)
         for hint in hints {
             let label = ObservatoryText.label(
                 hint.label, .init(size: theme.timeline.smallFontSize, color: theme.text.secondary), theme: theme)
+            // A label is never squeezed to its first letter: the bar clips at its end, as on the board.
+            label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            label.setContentHuggingPriority(.required, for: .horizontal)
             let pair = NSStackView(views: [KbdView(hint.key, theme: theme), label])
             pair.spacing = theme.timeline.footerKeyGap
-            keys.addArrangedSubview(pair)
+            pair.setHuggingPriority(.required, for: .horizontal)
+            keys.addView(pair, in: .leading)
         }
     }
 

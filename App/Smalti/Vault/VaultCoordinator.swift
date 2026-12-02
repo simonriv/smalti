@@ -56,8 +56,9 @@ final class VaultCoordinator {
         guard let deadline = session.expiresAt else { return }
         expiry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(deadline.timeIntervalSinceNow, 0)))
-            guard !Task.isCancelled, let self, !session.isOpen else { return }
-            close()
+            guard !Task.isCancelled, let self else { return }
+            // Still open (the time grew, the clock moved): wait for the new deadline (final review).
+            if session.isOpen { closeWhenDue() } else { close() }
         }
     }
 
@@ -108,6 +109,13 @@ final class VaultCoordinator {
     /// A caller that is not the bundled `smalti`: denied before the vault is asked, and audited.
     func refused(_ info: VaultCallInfo) {
         resolve.refuse(request(for: info), because: .untrustedCaller)
+    }
+
+    /// New `[vault]` settings: a shorter time can close the vault now, a longer one moves its deadline.
+    func apply(_ settings: VaultSettings) {
+        let wasOpen = session.isOpen
+        session.update(settings)
+        if session.isOpen { closeWhenDue() } else if wasOpen { close() }
     }
 
     func screenLocked(_ isLocked: Bool) {

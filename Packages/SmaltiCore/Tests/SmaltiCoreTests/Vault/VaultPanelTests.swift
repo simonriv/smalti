@@ -218,6 +218,16 @@ struct VaultPanelMessagesTests {
         (.wrongPassphrase, "La frase no abre esta copia de recuperación."),
         (.unreadable(operation: "write vault", cause: "disk full"), "No se pudo: write vault: disk full."),
         (.tampered, "No se pudo: tampered."),
+        // Final review: the migration's own refusals say what to do, not their code.
+        (.fileChanged("/r/.env"), "El archivo cambió desde que se abrió la confirmación. Vuelve a abrirla."),
+        (
+            .valuesStillInFile(["TOKEN"]),
+            "El valor de TOKEN sigue escrito en otra parte del archivo (¿un comentario?). Bórralo y vuelve a intentarlo."
+        ),
+        (
+            .alreadyInVault(["DATABASE_URL", "TOKEN"]),
+            "DATABASE_URL, TOKEN ya están en el baúl con otro valor: cambia el entorno (⇥) o exclúyelas."
+        ),
     ])
     func messages(error: VaultError, text: String) {
         #expect(VaultPanelTexts.spanish.message(for: error) == text)

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import SmaltiCore
@@ -178,5 +179,7 @@ struct OutputMaskerTests {
 
         // Spec C6: < 1 ms in release; Debug builds of the tests get twenty times that.
         #expect(elapsed < .milliseconds(20))
+        // `SMALTI_MEASURE=1 swift test -c release --filter sixtyFour` prints the number for the phase checklist.
+        if ProcessInfo.processInfo.environment["SMALTI_MEASURE"] != nil { print("C6 64 KB, 50 secrets: \(elapsed)") }
     }
 }

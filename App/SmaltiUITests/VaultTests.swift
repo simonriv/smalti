@@ -9,12 +9,14 @@ final class VaultTests: SmaltiUITestCase {
 
     private static let value = "tok-0123456789"
     private var project: URL!  // Created per test in `launchSmalti`.
+    /// The interface language of the next `launchSmalti` (captures in both).
+    private var language = "es"
 
     private func launchSmalti(
         _ extra: [String] = [], seed more: [String: [String: [String: String]]] = [:], config: String? = nil
     ) throws {
         // The integrated shell reports its folder (OSC 7): the panel follows the pane into the project.
-        let fresh = XCUIApplication.isolatedSmaltiWithIntegration()
+        let fresh = XCUIApplication.isolatedSmaltiWithIntegration(language: language)
         if let config { fresh.writeConfig(config) }
         let folder = fresh.configFile.deletingLastPathComponent()
         project = folder.appending(path: "project ñ")
@@ -461,4 +463,72 @@ final class VaultTests: SmaltiUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 80), .completed, "\(status.value ?? "")")
         XCTAssertTrue(app.element("smalti.vault.message.title").exists, "locked view")
     }
+
+    /// Final review: a config reload that shortens the time closes an open vault, and the panel says so.
+    func testShorterTimeOnReloadClosesTheVault() throws {
+        try launchSmalti()
+        openPanel()
+        let status = app.element("smalti.vault.status")
+        XCTAssertEqual(status.value as? String, "Abierto · se cierra en 10 min")
+        app.writeConfig("[vault]\nunlock_minutes = 0\n")
+
+        reloadConfigFromPalette()
+
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Cerrado"), object: status)
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 10), .completed, "\(status.value ?? "")")
+    }
+
+    // MARK: - Captures (on demand: TEST_RUNNER_SMALTI_CAPTURE=1), beside docs/specs/F11-assets/mockup-*.png
+
+    private func capture(_ element: XCUIElement, as name: String) throws {
+        let captures = FileManager.default.temporaryDirectory.appending(path: "smalti-captures")
+        try FileManager.default.createDirectory(at: captures, withIntermediateDirectories: true)
+        try element.screenshot().pngRepresentation.write(to: captures.appending(path: name))
+    }
+
+    private func captureVault(language: String) throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["SMALTI_CAPTURE"] == "1", "captures run on demand")
+        self.language = language
+        try launchSmalti(seed: [:])
+        enterProject()
+        let panel = app.element("smalti.vault")
+        app.typeKey("b", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.element("smalti.vault.message.title").waitForExistence(timeout: 5))
+        try capture(panel, as: "f11-vault-locked-\(language).png")
+        app.typeKey("b", modifierFlags: [.command, .shift])
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
+        // One run, so the audit has a line; it opens the vault ("Touch ID" says yes).
+        // The audit's pane tag is «workspace · n»: a neutral workspace name, so captures show no user of the machine.
+        openPalette()
+        app.typeText(language == "en" ? "renameworkspace" : "renombrar")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("acme")
+        app.typeKey(.return, modifierFlags: [])
+        let ran = run("printenv KEY", name: "capture")
+        waitFor(ran, toContain: "exit=0")
+        app.run("clear")
+        app.typeKey("b", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.element("smalti.vault.secret.smalti://default/KEY").waitForExistence(timeout: 10))
+        usleep(300_000)
+        try capture(panel, as: "f11-vault-panel-\(language).png")
+        app.typeKey(.tab, modifierFlags: [])
+        usleep(300_000)
+        try capture(panel, as: "f11-vault-audit-\(language).png")
+        app.typeKey(.escape, modifierFlags: [])
+        try Data("STRIPE_SECRET_KEY=sk_test_51HxYzAbCdEf\nSESSION_SECRET=a0b1c2d3e4f5a6b7\nPIN=4821\n".utf8).write(
+            to: project.appending(path: ".env.local"))
+        openPalette()
+        app.typeText(language == "es" ? "migrar.env.local" : "migrate.env.local")
+        app.typeKey(.return, modifierFlags: [])
+        let card = app.element("smalti.vault.migration")
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        usleep(300_000)
+        try capture(card, as: "f11-vault-migrate-\(language).png")
+        try capture(app.windows.firstMatch, as: "f11-vault-window-\(language).png")
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testCaptureVaultSpanish() throws { try captureVault(language: "es") }
+
+    func testCaptureVaultEnglish() throws { try captureVault(language: "en") }
 }

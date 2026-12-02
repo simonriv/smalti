@@ -118,6 +118,7 @@ public final class ResolveSecrets {
         case .weakPassphrase: "weakPassphrase"
         case .valuesStillInFile: "valuesStillInFile"
         case .fileChanged: "fileChanged"
+        case .alreadyInVault: "alreadyInVault"
         }
     }
 }

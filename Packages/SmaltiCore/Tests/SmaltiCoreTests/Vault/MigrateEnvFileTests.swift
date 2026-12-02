@@ -150,6 +150,42 @@ struct MigrateEnvFileTests {
         #expect(files.files[path] == changed)
     }
 
+    /// Final review: `.env.local` after `.env`, both `default`, would overwrite a value already in the vault. The
+    /// migration refuses, naming the variable; the file and the vault stay as they were.
+    @Test func aDifferentValueAlreadyInTheVaultIsRefused() async throws {
+        let local = "/r/app/.env.local"
+        files.files["/r/app/.env"] = Array("DATABASE_URL=postgres://shared-db/app\n".utf8)
+        files.files[local] = Array("DATABASE_URL=postgres://mine-db/app\nTOKEN=tok_123456\n".utf8)
+        let migrate = subject()
+        _ = try await migrate.run(
+            try await migrate.preview(file: "/r/app/.env", project: project), excluding: [], environment: nil,
+            reason: "r")
+        let before = store.vault
+        let preview = try await migrate.preview(file: local, project: project)
+
+        await #expect(throws: VaultError.alreadyInVault(["DATABASE_URL"])) {
+            try await migrate.run(preview, excluding: [], environment: nil, reason: "r")
+        }
+
+        #expect(files.files[local] == Array("DATABASE_URL=postgres://mine-db/app\nTOKEN=tok_123456\n".utf8))
+        #expect(store.vault == before)
+    }
+
+    @Test func theSameValueAlreadyInTheVaultMigrates() async throws {
+        let local = "/r/app/.env.local"
+        files.files["/r/app/.env"] = Array("DATABASE_URL=postgres://shared-db/app\n".utf8)
+        files.files[local] = Array("DATABASE_URL=postgres://shared-db/app\n".utf8)
+        let migrate = subject()
+        _ = try await migrate.run(
+            try await migrate.preview(file: "/r/app/.env", project: project), excluding: [], environment: nil,
+            reason: "r")
+
+        let count = try await migrate.run(
+            try await migrate.preview(file: local, project: project), excluding: [], environment: nil, reason: "r")
+
+        #expect(count == 1)
+    }
+
     @Test func fileChangedSincePreviewIsRefused() async throws {
         files.files[path] = Array(original.utf8)
         let migrate = subject()

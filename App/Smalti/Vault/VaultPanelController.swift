@@ -489,8 +489,8 @@ enum Clipboard {
 
     static func copyForAWhile(_ text: String, seconds: Int) {
         let board = NSPasteboard.general
+        // No `declareTypes`: it would clear again and drop `.currentHostOnly` (final review).
         board.prepareForNewContents(with: .currentHostOnly)
-        board.declareTypes([.string] + markers, owner: nil)
         board.setString(text, forType: .string)
         for marker in markers { board.setData(Data(), forType: marker) }
         let written = board.changeCount

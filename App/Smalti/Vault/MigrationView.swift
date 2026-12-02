@@ -64,13 +64,17 @@ final class MigrationView: NSView, NSTextFieldDelegate {
             stack.spacing = 0
         }
         notes.spacing = tokens.noteMargin - tokens.notePaddingVertical
+        // Each note sits inside the card's margins (the board), not against its edge.
+        notes.alignment = .centerX
         keys.spacing = theme.timeline.footerGap
+        keys.setClippingResistancePriority(.defaultLow, for: .horizontal)
         keys.edgeInsets = NSEdgeInsets(top: 0, left: theme.timeline.padding, bottom: 0, right: theme.timeline.padding)
         let stack = NSStackView(views: [header, rows, notes, keys])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
         stack.setCustomSpacing(tokens.headerBottom, after: rows)
+        stack.setCustomSpacing(tokens.noteMargin, after: notes)
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
         for view in [header, rows, notes, keys] {
@@ -170,32 +174,44 @@ final class MigrationView: NSView, NSTextFieldDelegate {
         let text = NSTextField(wrappingLabelWithString: note.text)
         text.font = theme.interfaceFont(size: tokens.subtitleSize)
         text.textColor = theme.text.primary.nsColor
+        text.setContentCompressionResistancePriority(.required, for: .vertical)
         text.preferredMaxLayoutWidth =
             tokens.width - 2 * (tokens.noteMargin + tokens.notePaddingHorizontal) - tokens.noteDot - tokens.noteGap
-        let stack = NSStackView(views: [dot, text])
-        stack.alignment = .top
-        stack.spacing = tokens.noteGap
-        stack.edgeInsets = NSEdgeInsets(
-            top: tokens.notePaddingVertical, left: tokens.notePaddingHorizontal, bottom: tokens.notePaddingVertical,
-            right: tokens.notePaddingHorizontal)
-        stack.wantsLayer = true
-        stack.layer?.cornerRadius = tokens.noteRadius
-        stack.layer?.borderWidth = theme.chrome.hairlineWidth
-        stack.layer?.borderColor = (note.isWarning ? tokens.warningBorder : tokens.noteBorder).nsColor.cgColor
-        stack.layer?.backgroundColor =
-            (note.isWarning ? tokens.warningBackground : tokens.noteBackground).nsColor.cgColor
+        // Plain constraints, not a stack's insets: the box keeps its padding around a wrapping label.
+        let box = NSView()
+        text.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(dot)
+        box.addSubview(text)
+        let font = text.font ?? theme.interfaceFont(size: tokens.subtitleSize)
+        let lineMiddle = (font.ascender - font.descender) / 2
+        NSLayoutConstraint.activate([
+            text.topAnchor.constraint(equalTo: box.topAnchor, constant: tokens.notePaddingVertical),
+            text.bottomAnchor.constraint(equalTo: box.bottomAnchor, constant: -tokens.notePaddingVertical),
+            text.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: tokens.noteGap),
+            text.trailingAnchor.constraint(equalTo: box.trailingAnchor, constant: -tokens.notePaddingHorizontal),
+            dot.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: tokens.notePaddingHorizontal),
+            dot.centerYAnchor.constraint(equalTo: text.topAnchor, constant: lineMiddle),
+        ])
+        box.wantsLayer = true
+        box.layer?.cornerRadius = tokens.noteRadius
+        box.layer?.borderWidth = theme.chrome.hairlineWidth
+        box.layer?.borderColor = (note.isWarning ? tokens.warningBorder : tokens.noteBorder).nsColor.cgColor
+        box.layer?.backgroundColor = (note.isWarning ? tokens.warningBackground : tokens.noteBackground).nsColor.cgColor
         text.setAccessibilityIdentifier("smalti.vault.migration.note")
-        return stack
+        return box
     }
 
     private func showKeys(_ hints: [VaultKeyHint]) {
-        keys.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        keys.views.forEach(keys.removeView)
         for hint in hints {
             let label = ObservatoryText.label(
                 hint.label, .init(size: theme.timeline.smallFontSize, color: theme.text.secondary), theme: theme)
+            label.setContentCompressionResistancePriority(.required, for: .horizontal)
+            label.setContentHuggingPriority(.required, for: .horizontal)
             let pair = NSStackView(views: [KbdView(hint.key, theme: theme), label])
             pair.spacing = theme.timeline.footerKeyGap
-            keys.addArrangedSubview(pair)
+            pair.setHuggingPriority(.required, for: .horizontal)
+            keys.addView(pair, in: .leading)
         }
     }
 
