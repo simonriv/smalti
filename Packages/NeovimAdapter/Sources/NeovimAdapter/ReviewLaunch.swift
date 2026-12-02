@@ -102,17 +102,20 @@ public enum ReviewLaunch {
     /// Folders where Homebrew puts Neovim: an app opened from the Finder has a `PATH` without them.
     static let usualFolders = ["/opt/homebrew/bin", "/usr/local/bin"]
 
-    /// A Neovim 0.10 or later: `explicit` (tests) if given, else the first `nvim` on `path` or in Homebrew's folders.
-    /// Runs `nvim --version`, so callers keep it off the main thread when it matters.
-    public static func supportedNvim(explicit: String?, path: String) -> String? {
+    /// A Neovim 0.10 or later: `explicit` (tests) if given, else the first `nvim` on `path` or in Homebrew's folders
+    /// that is new enough. Each `nvim --version` gets `timeout`: a shim that hangs is skipped, never waited on.
+    public static func supportedNvim(explicit: String?, path: String, timeout: Duration = .seconds(2)) async -> String?
+    {
         let candidates =
             explicit.map { [$0] }
             ?? (path.split(separator: ":").map(String.init) + usualFolders).map { $0 + "/nvim" }
-        guard let found = candidates.first(where: FileManager.default.isExecutableFile(atPath:)) else { return nil }
-        return isSupported(versionOutput: versionOutput(of: found)) ? found : nil
+        for candidate in candidates where FileManager.default.isExecutableFile(atPath: candidate) {
+            if isSupported(versionOutput: await versionOutput(of: candidate, timeout: timeout)) { return candidate }
+        }
+        return nil
     }
 
-    private static func versionOutput(of nvim: String) -> String {
+    private static func versionOutput(of nvim: String, timeout: Duration) async -> String {
         let process = Process()
         process.executableURL = URL(filePath: nvim)
         process.arguments = ["--version"]
@@ -120,14 +123,35 @@ public enum ReviewLaunch {
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         process.standardInput = FileHandle.nullDevice
+        let ended = AsyncStream<Void> { continuation in
+            process.terminationHandler = { _ in
+                continuation.yield()
+                continuation.finish()
+            }
+        }
         do {
             try process.run()
         } catch {
             return ""
         }
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
+        let finished = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await _ in ended { return true }
+                return false
+            }
+            group.addTask {
+                try? await Task.sleep(for: timeout)
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+        guard finished else {
+            process.terminate()
+            return ""
+        }
+        return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
     }
 
     /// Whether `nvim --version` names 0.10 or later.

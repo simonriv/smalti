@@ -3,16 +3,32 @@ import Foundation
 /// What a pane's review card shows (spec F10, «Huecos de diseño»: F7.5's card with the review's words): the held
 /// command, what it would integrate (or why git could not tell), uncommitted files, and the keys that decide it.
 public struct ReviewCardContent: Equatable, Sendable {
+    /// Where the card is shown: its workspace's name, the keymap, and whether a Neovim can show the review.
+    public struct Context: Equatable, Sendable {
+        public let workspace: String
+        public let keys: Keymap
+        public let hasEditor: Bool
+
+        public init(workspace: String, keys: Keymap, hasEditor: Bool) {
+            self.workspace = workspace
+            self.keys = keys
+            self.hasEditor = hasEditor
+        }
+    }
+
     public let review: PendingReview
     public let workspace: String
     public let approveKeys: String
     public let sendKeys: String
+    public let hasEditor: Bool
     public let now: Date
     public let texts: ReviewTexts
 
-    public init(review: PendingReview, workspace: String, keys: Keymap, now: Date, texts: ReviewTexts) {
+    public init(review: PendingReview, context: Context, now: Date, texts: ReviewTexts) {
         self.review = review
-        self.workspace = workspace
+        workspace = context.workspace
+        hasEditor = context.hasEditor
+        let keys = context.keys
         // Unbound keys point at ⌘K, which lists every waiting review.
         let palette = keys.chord(for: .paletteOpen)?.display ?? "⌘K"
         approveKeys = keys.chord(for: .guardApprove)?.display ?? palette
@@ -33,8 +49,9 @@ public struct ReviewCardContent: Equatable, Sendable {
         ])
     }
 
-    /// Uncommitted files left out of the review; nil when there are none.
+    /// Without a Neovim, how to decide; else the uncommitted files left out of the review; nil when neither.
     public var note: String? {
+        if !hasEditor { return texts.noEditor(["approve": approveKeys, "send": sendKeys]) }
         guard let count = review.changeSet?.uncommittedCount, count > 0 else { return nil }
         return texts.uncommitted(count)
     }

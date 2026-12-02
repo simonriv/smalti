@@ -56,6 +56,28 @@ public struct OpenPane {
         return id
     }
 
+    /// F10: opens next to `beside`, in its workspace even when another one is active. The new pane takes the focus
+    /// of that workspace only if `beside` had it, so typing elsewhere never lands in it.
+    public func execute(_ request: OpenPaneRequest, beside: PaneID, in set: inout WorkspaceSet)
+        throws(OpenPaneError) -> PaneID
+    {
+        guard let owner = set.workspace(containing: beside),
+            let workspace = set.workspaces.first(where: { $0.id == owner })
+        else { return try execute(request, in: &set) }
+        let directory = request.directory ?? workspace.directoryForNewPane
+        try ensureFits(request.geometry, adding: directory, to: workspace)
+        let id = PaneID()
+        let opened = try open(
+            id, request, candidates: [directory, workspace.rootDirectory] + [request.home].compactMap { $0 })
+        let pane = Pane(id: id, workingDirectory: opened)
+        let focused = workspace.focusedPane
+        set = set.updating(owner) { current in
+            let added = current.adding(request.binding.map(pane.binding) ?? pane)
+            return focused == beside ? added : (focused.map(added.focusing) ?? added)
+        }
+        return id
+    }
+
     /// Opens in the first directory that still exists (the focused pane's may have been deleted).
     private func open(_ id: PaneID, _ request: OpenPaneRequest, candidates: [WorkingDirectory])
         throws(OpenPaneError) -> WorkingDirectory

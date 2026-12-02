@@ -228,6 +228,12 @@ public final class AgentApprovals {
         return .decided
     }
 
+    /// F10 (review 2): a key decided a command of the pane a moment ago; the card may now show a review the user
+    /// has not read.
+    public func decidedRecently(in pane: PaneID, now: Date) -> Bool {
+        lastKeyDecision[pane].map { now.timeIntervalSince($0) < Self.rereadInterval } ?? false
+    }
+
     @discardableResult
     public func approveOldest(in pane: PaneID) -> Bool {
         guard let oldest = pending(in: pane).first else { return false }

@@ -54,6 +54,16 @@ public enum AgentState: Equatable, Sendable {
         }
     }
 
+    /// F10 (review 2): whether a message typed into the pane reaches the agent as a prompt: only while it waits for
+    /// one (its turn ended, or it raised a notification). Never in a permission dialog (Return would choose for the
+    /// user), never while Smalti holds it, and never once it stopped (the pane is a shell that would run the text).
+    public var acceptsTypedMessage: Bool {
+        switch self {
+        case .waiting(_, .turnFinished), .waiting(_, .attention): true
+        case .waiting, .working, .failed, .stopped: false
+        }
+    }
+
     /// When it started waiting or failed (for "te espera · 2m" and the attention queue).
     public var since: Date? {
         switch self {

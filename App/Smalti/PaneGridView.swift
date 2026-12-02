@@ -111,10 +111,10 @@ final class PaneGridView: NSView {
                     approval: first, count: pending.count, workspace: workspace, keys: state.config.keys, now: .now,
                     texts: .current))
         }
+        let context = ReviewCardContent.Context(
+            workspace: workspace, keys: state.config.keys, hasEditor: state.hasReviewEditor)
         return state.reviews[pane].map {
-            .review(
-                ReviewCardContent(review: $0, workspace: workspace, keys: state.config.keys, now: .now, texts: .current)
-            )
+            .review(ReviewCardContent(review: $0, context: context, now: .now, texts: .current))
         }
     }
 

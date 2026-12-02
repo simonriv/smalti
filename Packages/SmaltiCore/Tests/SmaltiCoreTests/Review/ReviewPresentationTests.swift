@@ -121,8 +121,16 @@ struct ReviewPresentationTests {
 
     // MARK: - The card
 
-    private func card(_ pending: PendingReview, now: Date? = nil) -> ReviewCardContent {
-        ReviewCardContent(review: pending, workspace: "rizaria", keys: .standard, now: now ?? t0, texts: .spanish)
+    private func card(_ pending: PendingReview, now: Date? = nil, hasEditor: Bool = true) -> ReviewCardContent {
+        ReviewCardContent(
+            review: pending, context: .init(workspace: "rizaria", keys: .standard, hasEditor: hasEditor),
+            now: now ?? t0, texts: .spanish)
+    }
+
+    @Test func cardWithoutNeovimSaysHowToDecide() {
+        #expect(
+            card(review(in: PaneID()), hasEditor: false).note
+                == "No hay Neovim 0.10 o posterior: decide con ⇧⌘↩ o ⇧⌘⎋.")
     }
 
     @Test func cardSummarizesTheChange() {
@@ -174,10 +182,21 @@ struct ReviewPresentationTests {
         #expect(CommandID.guardApprove(id: id).review == nil)
     }
 
+    @Test func paletteDoesNotReopenAnOpenReview() {
+        var state = CatalogState(workspaces: agentSet(), integrations: [:])
+        state.pendingReviews = [ReviewEntry(review: review(in: PaneID()), workspace: "rizaria", isEditorOpen: true)]
+
+        let titles = CommandCatalog.commands(for: state, keymap: .standard, layouts: .standard, texts: .spanish)
+            .map(\.title)
+
+        #expect(!titles.contains { $0.hasPrefix("Reabrir revisión") })
+        #expect(titles.contains { $0.hasPrefix("Aprobar revisión") })
+    }
+
     @Test func paletteListsThreeCommandsPerReview() {
         let pending = review(in: PaneID())
         var state = CatalogState(workspaces: agentSet(), integrations: [:])
-        state.pendingReviews = [ReviewEntry(review: pending, workspace: "rizaria")]
+        state.pendingReviews = [ReviewEntry(review: pending, workspace: "rizaria", isEditorOpen: false)]
 
         let titles = CommandCatalog.commands(
             for: state, keymap: .standard, layouts: .standard, texts: .spanish
@@ -189,5 +208,33 @@ struct ReviewPresentationTests {
                 "Enviar revisión de “git push origin feature/x” en rizaria",
                 "Reabrir revisión de “git push origin feature/x” en rizaria",
             ])
+    }
+}
+
+/// Review 2 (C1, I2): text is typed into an agent only when it waits for a prompt.
+@Suite("Typing into a waiting agent")
+struct TypedMessageTests {
+    private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+    private let subject = ApprovalSubject(command: "terraform destroy", findings: [])
+
+    @Test func finishedTurnTakesAMessage() {
+        #expect(AgentState.waiting(since: t0, reason: .turnFinished).acceptsTypedMessage)
+    }
+
+    @Test func notificationWaitTakesAMessage() {
+        #expect(AgentState.waiting(since: t0, reason: .attention("idle")).acceptsTypedMessage)
+    }
+
+    @Test(arguments: [
+        AgentState.waiting(since: Date(timeIntervalSince1970: 0), reason: .permission("rm")),
+        .waiting(since: Date(timeIntervalSince1970: 0), reason: .review(command: "git push")),
+        .working, .stopped, .failed(since: Date(timeIntervalSince1970: 0), message: "x"),
+    ])
+    func otherStatesDoNot(_ state: AgentState) {
+        #expect(!state.acceptsTypedMessage)
+    }
+
+    @Test func approvalWaitDoesNot() {
+        #expect(!AgentState.waiting(since: t0, reason: .approval(subject)).acceptsTypedMessage)
     }
 }

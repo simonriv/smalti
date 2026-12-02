@@ -67,10 +67,14 @@ public enum CommandCatalog {
                     "branch": $0.headBranch, "base": $0.baseBranch, "files": texts.files($0.files.count),
                 ])
             } ?? review.problem ?? ""
-        let entries: [(CommandID, TextTemplate)] = [
-            (.reviewApprove(id: review.id), texts.paletteApprove), (.reviewSubmit(id: review.id), texts.paletteSubmit),
-            (.reviewReopen(id: review.id), texts.paletteReopen),
-        ]
+        // Review 2: an open review pane is not reopened.
+        let reopen: [(CommandID, TextTemplate)] =
+            entry.isEditorOpen ? [] : [(.reviewReopen(id: review.id), texts.paletteReopen)]
+        let entries: [(CommandID, TextTemplate)] =
+            [
+                (.reviewApprove(id: review.id), texts.paletteApprove),
+                (.reviewSubmit(id: review.id), texts.paletteSubmit),
+            ] + reopen
         return entries.map { id, template in
             Command(
                 id: id, title: template(["quote": quote, "workspace": entry.workspace]), subtitle: subtitle,
@@ -400,10 +404,13 @@ public struct ApprovalEntry: Equatable, Sendable {
 public struct ReviewEntry: Equatable, Sendable {
     public let review: PendingReview
     public let workspace: String
+    /// Its Neovim review pane is open: ⌘K does not offer to reopen it.
+    public let isEditorOpen: Bool
 
-    public init(review: PendingReview, workspace: String) {
+    public init(review: PendingReview, workspace: String, isEditorOpen: Bool) {
         self.review = review
         self.workspace = workspace
+        self.isEditorOpen = isEditorOpen
     }
 }
 

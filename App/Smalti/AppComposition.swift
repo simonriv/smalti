@@ -464,6 +464,10 @@ final class AppComposition {
                 approvals?.settings = guardSettings(config.guards)
                 scheduleApprovalExpiry()
                 reviews?.settings = config.review
+                // Review 2: turning the review off leaves an open one waiting for its decision; say so.
+                if !config.review.isEnabled, reviews?.allPending.isEmpty == false {
+                    composition.controller.report(ReviewTexts.current.stillOpenAfterDisable)
+                }
                 input?.sendPromptStyle()
             }
             mainMenu?.refresh()
@@ -1253,7 +1257,8 @@ final class AppComposition {
             secrets: ProtectProjectSecrets(permissions: ClaudeProjectPermissions(), home: home),
             projectRoot: projectRoot, remembered: remembered, reviews: reviews,
             reviewEntries: { [weak self] in self?.reviewEntries() ?? [] },
-            reviewOf: { [weak self] pane in self?.review(of: pane) })
+            reviewOf: { [weak self] pane in self?.review(of: pane) },
+            hasReviewEditor: { [weak self] in self?.reviewCoordinator?.hasEditor ?? true })
         return agents
     }
 
@@ -1263,14 +1268,17 @@ final class AppComposition {
     private func startReviews(_ startup: Startup, engine: GhosttyTerminalEngine, cli: URL?) {
         guard let reviews, let cli else { return }
         let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+        let explicit = startup.settings.reviewNvim
         let settings = ReviewCoordinator.Settings(
-            nvim: ReviewLaunch.supportedNvim(explicit: startup.settings.reviewNvim, path: path), cli: cli,
+            findNvim: { await ReviewLaunch.supportedNvim(explicit: explicit, path: path) }, cli: cli,
             socketDirectory: Self.editorSocketDirectory(startup.settings),
             reviewsDirectory: startup.settings.stateDirectory.appending(path: "reviews"),
             colors: { [weak self] in ReviewManifest.Colors.from(self?.controller?.theme ?? startup.theme) })
-        reviewCoordinator = ReviewCoordinator(
+        let coordinator = ReviewCoordinator(
             reviews: reviews, settings: settings, typing: engine,
             host: { [weak self] pane in self?.composition(containing: pane)?.controller })
+        coordinator.onEditorKnown = { [weak self] in self?.compositions.forEach { $0.controller.refresh() } }
+        reviewCoordinator = coordinator
     }
 
     private func reviewChanged(_ change: ReviewChange) {
@@ -1286,7 +1294,10 @@ final class AppComposition {
             let workspace = set?.workspace(containing: review.pane).flatMap { id in
                 set?.workspaces.first { $0.id == id }?.name
             }
-            return workspace.map { ReviewEntry(review: review, workspace: $0) }
+            return workspace.map {
+                ReviewEntry(
+                    review: review, workspace: $0, isEditorOpen: reviewCoordinator?.editor(of: review.id) != nil)
+            }
         }
     }
 

@@ -74,7 +74,7 @@ struct LineAnswersTests {
     /// JavaScript must not hold the next line's ghost.
     @Test func answerReturnsWithoutWaitingForTheHighlight() async {
         let slowSpecs = HighlightLine(
-            paths: InMemoryPathFacts(), completions: SlowLoadedSpecs(delay: .milliseconds(400)))
+            paths: InMemoryPathFacts(), completions: SlowLoadedSpecs(delay: .seconds(2)))
         let outbox = Outbox()
         let answers = LineAnswers(session: await session(), highlighter: slowSpecs)
         let start = ContinuousClock.now
@@ -83,9 +83,9 @@ struct LineAnswersTests {
             request("git s"), pane: HistoryFixture.pane,
             channel: LineChannel(send: { outbox.messages.append($0) }, isLatest: { _ in true }))
 
-        // The highlight waits 400 ms: anything clearly below says `answer` did not wait for it (300 ms leaves room for a
-        // loaded machine; 200 ms flaked under full-suite load during F10).
-        #expect(ContinuousClock.now - start < .milliseconds(300))
+        // The highlight waits 2 s: returning within 1 s says `answer` did not wait for it, with room for a loaded
+        // machine (a 400 ms wait against 200 ms, then 300 ms, flaked under full-suite load during F10).
+        #expect(ContinuousClock.now - start < .seconds(1))
         #expect(outbox.messages.first == .suggest(seq: 7, "tatus"))
     }
 }

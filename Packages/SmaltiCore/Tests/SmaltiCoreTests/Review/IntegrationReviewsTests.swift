@@ -607,7 +607,9 @@ struct IntegrationReviewsTests {
 
     // MARK: - Things going away
 
-    @Test func cancelledHookClosesTheReview() async {
+    /// Review 2 (M12): Claude cancelling the tool ends its wait, not the user's review: it stays open, its draft
+    /// too, and its outcome reaches the agent once it waits.
+    @Test func cancelledHookKeepsTheReviewOpen() async {
         let replies = ReplyLog()
         let reviews = reviews()
         changes.set(.success(Self.changeSet()), for: "/repo")
@@ -617,9 +619,25 @@ struct IntegrationReviewsTests {
 
         reviews.cancel(held.id)
 
-        #expect(reviews.allPending.isEmpty)
-        #expect(drafts.removed == [id])
-        #expect(log.items.last == .decided(id: id, pane: pane))
+        #expect(reviews.pending(in: pane)?.isExpired == true)
+        #expect(drafts.removed.isEmpty)
+        #expect(log.items.last.map { if case .expired = $0 { true } else { false } } == true)
+        #expect(reviews.nextDeadline == nil)
+        reviews.isAgentWaiting = { _ in true }
+        reviews.approve(id)
+        #expect(
+            log.items.contains(
+                .deliver(text: "Revisión aprobada en Smalti: puedes continuar con `git push`.", pane: pane)))
+    }
+
+    @Test func decidingSaysWhetherItDecided() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+
+        #expect(reviews.submit(UUID()) == false)
+        #expect(reviews.approve(id) == true)
+        #expect(reviews.approve(id) == false)
     }
 
     @Test func closingTheAgentPaneDeniesAndDropsTheDraft() async {
@@ -741,5 +759,19 @@ struct ApprovalsFollowUpTests {
 
         #expect(approvals.allPending.count == 1)
         #expect(approvals.allPending.first?.delegateAt == nil)
+    }
+
+    /// Review 2 (I4): a key right after one decided an approval is not for the review the card now shows.
+    @Test func keyRightAfterADecisionIsTooSoon() {
+        let replies = ReplyLog()
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+        let held = request("terraform destroy", replies: replies)
+        approvals.receive(held)
+        let now = Date()
+
+        _ = approvals.approveOldest(in: held.pane, now: now)
+
+        #expect(approvals.decidedRecently(in: held.pane, now: now.addingTimeInterval(0.1)))
+        #expect(!approvals.decidedRecently(in: held.pane, now: now.addingTimeInterval(1)))
     }
 }

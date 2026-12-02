@@ -297,9 +297,21 @@ local function tell(action)
   return vim.v.shell_error == 0
 end
 
+-- Leaving Neovim any other way than a decision (`:q`, `:qa!`, a crash of the UI) still tells Smalti the review was
+-- closed, so ⌘K can reopen it.
+local told = false
+vim.api.nvim_create_autocmd("VimLeavePre", {
+  callback = function()
+    if not told then
+      tell("close")
+    end
+  end,
+})
+
 local function decide(action)
   write_draft()
   if tell(action) then
+    told = true
     vim.cmd("qa!")
   else
     vim.notify(S.sendFailed, vim.log.levels.ERROR)
@@ -388,7 +400,7 @@ map("n", "S", function()
 end)
 map("n", "A", approve)
 map("n", "q", function()
-  tell("close")
+  told = tell("close")
   vim.cmd("qa!")
 end)
 map("n", "?", help)
@@ -433,5 +445,9 @@ vim.api.nvim_create_autocmd("VimEnter", {
   once = true,
   callback = function()
     vim.api.nvim_set_current_win(head_window)
+    -- Keys typed before Neovim was ready were meant for something else: never let them decide the review.
+    while vim.fn.getchar(0) ~= 0 do
+    end
+    vim.g.smalti_review_ready = true
   end,
 })

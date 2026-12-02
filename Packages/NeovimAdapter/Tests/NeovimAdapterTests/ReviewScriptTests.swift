@@ -103,7 +103,20 @@ struct ReviewScriptTests {
         let nvim = try TestNeovim(
             arguments: ["-u", try #require(ReviewLaunch.scriptPath)],
             environment: ["SMALTI_REVIEW_MANIFEST": manifestPath])
+        try waitUntilReady(nvim)
         return (nvim, repo, log)
+    }
+
+    /// Keys sent before the script is ready are dropped on purpose (they were typed for something else).
+    private func waitUntilReady(_ nvim: TestNeovim) throws {
+        for _ in 0..<100 {
+            let ready = try? NeovimRPC.call(
+                socket: nvim.socket, method: "nvim_exec_lua",
+                params: [.string("return vim.g.smalti_review_ready == true"), .array([])], timeout: 1)
+            if ready == .bool(true) { return }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        Issue.record("the review script never got ready")
     }
 
     private func input(_ keys: String, _ nvim: TestNeovim) throws {
@@ -350,6 +363,24 @@ struct ReviewScriptTests {
         #expect(try draft().comments.isEmpty)
     }
 
+    /// Review 2 (M7): leaving Neovim without `q` still tells Smalti the review was closed, not decided.
+    @Test func quittingNeovimAnyWayClosesTheReview() throws {
+        let (nvim, _, log) = try start()
+
+        try input(":qa!<CR>", nvim)
+
+        #expect(cliCalls(log) == ["review close --id \(id.uuidString)"])
+    }
+
+    @Test func decisionIsNotFollowedByAClose() throws {
+        let (nvim, _, log) = try start()
+
+        try input("A", nvim)
+        Thread.sleep(forTimeInterval: 0.3)
+
+        #expect(cliCalls(log) == ["review approve --id \(id.uuidString)"])
+    }
+
     @Test func quitClosesWithoutDeciding() throws {
         let (nvim, _, log) = try start()
 
@@ -478,22 +509,45 @@ struct ReviewLaunchTests {
         return (folder.path(percentEncoded: false), path)
     }
 
-    @Test func supportedNvimIsFoundOnThePath() throws {
+    @Test func supportedNvimIsFoundOnThePath() async throws {
         let fake = try fakeNvim(printing: "NVIM v0.11.2")
 
-        #expect(ReviewLaunch.supportedNvim(explicit: nil, path: "/nonexistent:" + fake.folder) == fake.path)
+        #expect(await ReviewLaunch.supportedNvim(explicit: nil, path: "/nonexistent:" + fake.folder) == fake.path)
     }
 
-    @Test func explicitNvimWins() throws {
+    @Test func explicitNvimWins() async throws {
         let fake = try fakeNvim(printing: "NVIM v0.10.0")
         let other = try fakeNvim(printing: "NVIM v0.12.0")
 
-        #expect(ReviewLaunch.supportedNvim(explicit: fake.path, path: other.folder) == fake.path)
+        #expect(await ReviewLaunch.supportedNvim(explicit: fake.path, path: other.folder) == fake.path)
     }
 
-    @Test func oldNvimIsNotSupported() throws {
+    @Test func oldNvimIsNotSupported() async throws {
         let fake = try fakeNvim(printing: "NVIM v0.9.5")
 
-        #expect(ReviewLaunch.supportedNvim(explicit: nil, path: fake.folder) == nil)
+        #expect(await ReviewLaunch.supportedNvim(explicit: fake.path, path: "") == nil)
+    }
+
+    /// Review 2: an old `nvim` first on the PATH does not hide a newer one after it.
+    @Test func olderFirstDoesNotHideANewerOne() async throws {
+        let old = try fakeNvim(printing: "NVIM v0.9.5")
+        let new = try fakeNvim(printing: "NVIM v0.11.0")
+
+        #expect(await ReviewLaunch.supportedNvim(explicit: nil, path: old.folder + ":" + new.folder) == new.path)
+    }
+
+    /// Review 2: a shim that hangs gives up within the timeout instead of holding the app.
+    @Test func hangingNvimGivesUp() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "smalti-slow-nvim-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appending(path: "nvim").path(percentEncoded: false)
+        try Data("#!/bin/sh\nsleep 30\n".utf8).write(to: URL(filePath: path))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+        let start = ContinuousClock.now
+
+        let found = await ReviewLaunch.supportedNvim(explicit: path, path: "", timeout: .milliseconds(500))
+
+        #expect(found == nil)
+        #expect(ContinuousClock.now - start < .seconds(5))
     }
 }

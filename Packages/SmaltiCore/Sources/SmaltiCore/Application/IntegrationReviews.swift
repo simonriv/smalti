@@ -211,18 +211,23 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
 
     // MARK: - Deciding
 
-    public func approve(_ id: UUID) {
-        guard let index = readyIndex(id) else { return }
+    /// False when no review with this id waits (decided, dropped, or never was).
+    @discardableResult
+    public func approve(_ id: UUID) -> Bool {
+        guard let index = readyIndex(id) else { return false }
         if let set = entries[index].review.changeSet { approved.insert(Self.key(set)) }
         let review = entries[index].review
         decide(index, .allow, late: texts.approvedLate(["command": review.command]))
+        return true
     }
 
-    public func submit(_ id: UUID) {
-        guard let index = readyIndex(id) else { return }
+    @discardableResult
+    public func submit(_ id: UUID) -> Bool {
+        guard let index = readyIndex(id) else { return false }
         let review = entries[index].review
         let (text, keepsDraft) = promptText(for: review)
         decide(index, .deny(text), late: text, keepsDraft: keepsDraft)
+        return true
     }
 
     /// The review's Neovim pane, the only one whose `smalti review` decides it.
@@ -337,12 +342,12 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         }
         entries[index].waiters.removeAll { $0.requestID == requestID }
         guard entries[index].waiters.isEmpty, !entries[index].review.isExpired else { return }
-        // A review the user kept open past a deadline outlives the hooks that came back to it.
-        if entries[index].hasExpired {
-            entries[index].review = entries[index].review.expired()
-            return
-        }
-        finish(index, with: nil)
+        // Review 2: Claude stopped waiting, not the user: the review stays open as if its deadline had passed, with
+        // its draft, and its outcome reaches the agent once it waits. Before git answered there is nothing to keep.
+        guard entries[index].isReady else { return finish(index, with: nil) }
+        entries[index].hasExpired = true
+        entries[index].review = entries[index].review.expired()
+        onChange?(.expired(entries[index].review))
     }
 
     public func paneClosed(_ pane: PaneID) {

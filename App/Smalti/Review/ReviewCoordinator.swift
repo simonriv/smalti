@@ -6,9 +6,10 @@ import SmaltiCore
 /// What the review coordinator needs from the window that holds a pane.
 @MainActor
 protocol ReviewHost: AnyObject {
-    /// Opens a pane next to `beside` running `command` in `directory`; nil when it could not open.
-    func openEditorPane(command: String, directory: WorkingDirectory, beside: PaneID) -> PaneID?
+    /// Opens a pane next to `beside`, in its workspace, running `command` in `directory`; nil when it could not.
+    func openReviewPane(command: String, directory: WorkingDirectory, beside: PaneID) -> PaneID?
     func closeReviewPane(_ pane: PaneID)
+    func isFocused(_ pane: PaneID) -> Bool
     @discardableResult func activate(_ pane: PaneID) -> Bool
     func report(_ text: String)
 }
@@ -18,8 +19,8 @@ protocol ReviewHost: AnyObject {
 @MainActor
 final class ReviewCoordinator {
     struct Settings {
-        /// A Neovim 0.10 or later; nil when there is none (the card says so and only the keys decide).
-        let nvim: String?
+        /// Finds a Neovim 0.10 or later; asked once, the first time a review opens (review 2: never at launch).
+        let findNvim: @Sendable () async -> String?
         let cli: URL
         let socketDirectory: String
         let reviewsDirectory: URL
@@ -32,6 +33,11 @@ final class ReviewCoordinator {
     /// The window holding a pane, if any still does.
     private let host: (PaneID) -> ReviewHost?
     private var editors: [UUID: PaneID] = [:]
+    /// nil until asked; then the Neovim found, or `.some(nil)` when there is none.
+    private var nvim: String??
+    private var manifests: [UUID: String] = [:]
+    /// Called when whether a Neovim exists becomes known: the cards repaint.
+    var onEditorKnown: (() -> Void)?
 
     init(
         reviews: IntegrationReviews, settings: Settings, typing: any PaneTyping,
@@ -43,12 +49,18 @@ final class ReviewCoordinator {
         self.host = host
     }
 
-    var hasEditor: Bool { settings.nvim != nil }
+    /// False only once a lookup found no Neovim: the card then says how to decide without one.
+    var hasEditor: Bool { nvim.map { $0 != nil } ?? true }
 
     func handle(_ change: ReviewChange) {
         switch change {
         case .waiting(let review), .reopen(let review): open(review)
-        case .decided(let id, let pane): closeEditor(of: id, focusing: pane)
+        case .decided(let id, let pane):
+            closeEditor(of: id, focusing: pane)
+            // Review 2: the manifest of a decided review is no longer needed.
+            if let manifest = manifests.removeValue(forKey: id) {
+                try? FileManager.default.removeItem(atPath: manifest)
+            }
         case .closed(let review): closeEditor(of: review.id, focusing: review.pane)
         case .deliver(let text, let pane): typing.type(text, submit: true, in: pane)
         case .problem(let pane, let message): host(pane)?.report(message)
@@ -70,11 +82,21 @@ final class ReviewCoordinator {
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "smalti", category: "review")
 
     private func open(_ review: PendingReview) {
-        guard editors[review.id] == nil, let set = review.changeSet, let nvim = settings.nvim,
+        guard let found = nvim else {
+            Task { [weak self, settings] in
+                let resolved = await settings.findNvim()
+                guard let self else { return }
+                nvim = .some(resolved)
+                onEditorKnown?()
+                if let current = reviews.allPending.first(where: { $0.id == review.id }) { open(current) }
+            }
+            return
+        }
+        guard editors[review.id] == nil, let set = review.changeSet, let nvim = found,
             let host = host(review.pane), let directory = try? WorkingDirectory(path: set.root)
         else {
             logger.notice(
-                "review not opened: editor \(self.settings.nvim != nil), changes \(review.changeSet != nil), host \(self.host(review.pane) != nil)"
+                "review not opened: editor \(found != nil), changes \(review.changeSet != nil), host \(self.host(review.pane) != nil)"
             )
             return
         }
@@ -89,21 +111,24 @@ final class ReviewCoordinator {
             try ReviewLaunch.write(manifest, to: manifestPath)
             let socket = try EditorSocketPath.make(directory: settings.socketDirectory, pane: PaneID())
             let command = ReviewLaunch.command(nvim: nvim, socket: socket, manifestPath: manifestPath)
-            guard let pane = host.openEditorPane(command: command, directory: directory, beside: review.pane) else {
+            manifests[review.id] = manifestPath
+            guard let pane = host.openReviewPane(command: command, directory: directory, beside: review.pane) else {
                 return
             }
             editors[review.id] = pane
             reviews.editorOpened(pane, for: review.id)
         } catch {
             logger.error("review pane failed: \(String(describing: error), privacy: .public)")
-            host.report(String(describing: error))
+            host.report(ReviewTexts.current.paneFailed)
         }
     }
 
+    /// Closes the review pane; the focus goes back to the agent only if it was on the review (review 2).
     private func closeEditor(of id: UUID, focusing agent: PaneID) {
         guard let editor = editors.removeValue(forKey: id) else { return }
+        let wasFocused = host(editor)?.isFocused(editor) ?? false
         host(editor)?.closeReviewPane(editor)
-        host(agent)?.activate(agent)
+        if wasFocused { host(agent)?.activate(agent) }
     }
 }
 

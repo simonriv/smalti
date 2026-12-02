@@ -53,7 +53,7 @@ final class ReviewTests: SmaltiUITestCase {
     /// Writes the hook's JSON and runs the CLI on it in the background (disowned); stdout and exit status land in
     /// the returned file.
     @discardableResult
-    private func guardCommand(_ command: String, name: String = "a") throws -> URL {
+    private func guardCommand(_ command: String, name: String = "a", after seconds: Int = 0) throws -> URL {
         let payload: [String: Any] = [
             "session_id": "8f2c1a90-4d3e-4b7a-9c11-2f6e5d4c3b2a", "hook_event_name": "PreToolUse",
             "cwd": repo.path(percentEncoded: false), "tool_name": "Bash", "tool_input": ["command": command],
@@ -63,7 +63,8 @@ final class ReviewTests: SmaltiUITestCase {
         try JSONSerialization.data(withJSONObject: payload).write(to: input)
         let (inPath, outPath) = (input.path(percentEncoded: false), out.path(percentEncoded: false))
         app.run(
-            #"( "$SMALTI_CLI" guard PreToolUse < "\#(inPath)" > "\#(outPath)"; echo "exit=$?" >> "\#(outPath)" ) &!"#)
+            #"( sleep \#(seconds); "$SMALTI_CLI" guard PreToolUse < "\#(inPath)" > "\#(outPath)"; echo "exit=$?" >> "\#(outPath)" ) &!"#
+        )
         return out
     }
 
@@ -141,6 +142,11 @@ final class ReviewTests: SmaltiUITestCase {
         waitFor(out, toContain: "exit=0")
         XCTAssertEqual(contents(out), "exit=0\n")
         waitForTerminals(1)
+        let reviews = app.stateDirectory.appending(path: "reviews").path(percentEncoded: false)
+        let manifests = ((try? FileManager.default.contentsOfDirectory(atPath: reviews)) ?? []).filter {
+            $0.hasSuffix("-manifest.json")
+        }
+        XCTAssertEqual(manifests, [], "a decided review left its manifest")
         let again = try guardCommand("gh pr merge 1", name: "b")
         waitFor(again, toContain: "exit=0")
         XCTAssertEqual(terminals.count, 1, "the same diff asked again")
@@ -263,5 +269,22 @@ final class ReviewTests: SmaltiUITestCase {
 
         XCTAssertEqual(Set(spanish).sorted(), [])
         XCTAssertTrue(app.element("smalti.approvalCard").label.contains("Review before integrating"))
+    }
+
+    /// Review 2 (I3): the review opens in the agent's workspace and never takes the focus of another one.
+    func testReviewOpensInTheAgentsWorkspace() throws {
+        try launchSmalti(review: true)
+        try makeRepository()
+        let out = try guardCommand("git push origin feature/x", after: 4)
+        app.typeKey("n", modifierFlags: [.control, .command])
+        waitForTerminals(1)
+
+        Thread.sleep(forTimeInterval: 8)
+        XCTAssertEqual(terminals.count, 1, "the review opened in the workspace the user is in")
+        app.typeKey("1", modifierFlags: .control)
+
+        waitForTerminals(2)
+        waitForReviewPane(showing: "M app.txt")
+        XCTAssertEqual(contents(out), "")
     }
 }

@@ -19,7 +19,7 @@ public struct ReviewTexts: Sendable, Equatable {
     public let cardSummary: TextTemplate
     public let files: PluralText
     public let uncommitted: PluralText
-    public let noEditor: String
+    public let noEditor: TextTemplate
     public let unreadableDraft: TextTemplate
     public let noBase: TextTemplate
     public let help: String
@@ -39,6 +39,9 @@ public struct ReviewTexts: Sendable, Equatable {
     public let paletteApprove: TextTemplate
     public let paletteSubmit: TextTemplate
     public let paletteReopen: TextTemplate
+    /// Review 2: the review pane could not open; `[review]` was turned off while a review waits.
+    public let paneFailed: String
+    public let stillOpenAfterDisable: String
 
     public static let spanish = ReviewTexts(
         prompt:
@@ -65,7 +68,7 @@ public struct ReviewTexts: Sendable, Equatable {
         uncommitted: PluralText(
             one: "{count} archivo sin commit no entra en la revisión",
             other: "{count} archivos sin commit no entran en la revisión"),
-        noEditor: "No hay Neovim 0.10 o posterior: decide con ⌘⇧↩ o ⌘⇧⎋.",
+        noEditor: "No hay Neovim 0.10 o posterior: decide con {approve} o {send}.",
         unreadableDraft: "No se pudieron leer los comentarios ({reason}): se rechazó sin ellos.",
         noBase: "No existe ninguna rama base ({branches}).",
         help:
@@ -85,7 +88,9 @@ public struct ReviewTexts: Sendable, Equatable {
         expiredNote: "plazo vencido: llega a Claude cuando espere",
         paletteApprove: "Aprobar revisión de “{quote}” en {workspace}",
         paletteSubmit: "Enviar revisión de “{quote}” en {workspace}",
-        paletteReopen: "Reabrir revisión de “{quote}” en {workspace}")
+        paletteReopen: "Reabrir revisión de “{quote}” en {workspace}",
+        paneFailed: "No se pudo abrir la revisión en Neovim: decídela desde la tarjeta o ⌘K.",
+        stillOpenAfterDisable: "La revisión abierta sigue esperando tu decisión.")
 
     public static let english = ReviewTexts(
         prompt:
@@ -111,7 +116,7 @@ public struct ReviewTexts: Sendable, Equatable {
         uncommitted: PluralText(
             one: "{count} uncommitted file is not part of the review",
             other: "{count} uncommitted files are not part of the review"),
-        noEditor: "Neovim 0.10 or later is not available: decide with ⌘⇧↩ or ⌘⇧⎋.",
+        noEditor: "Neovim 0.10 or later is not available: decide with {approve} or {send}.",
         unreadableDraft: "The comments could not be read ({reason}): rejected without them.",
         noBase: "None of the base branches exists ({branches}).",
         help: "Tab file · ]c change · c comment · V range · x delete · e edit · S send · A approve · q close · ? help",
@@ -130,5 +135,7 @@ public struct ReviewTexts: Sendable, Equatable {
         expiredNote: "deadline passed: reaches Claude once it waits",
         paletteApprove: "Approve Review of “{quote}” in {workspace}",
         paletteSubmit: "Send Review of “{quote}” in {workspace}",
-        paletteReopen: "Reopen Review of “{quote}” in {workspace}")
+        paletteReopen: "Reopen Review of “{quote}” in {workspace}",
+        paneFailed: "The review could not open in Neovim: decide it from the card or ⌘K.",
+        stillOpenAfterDisable: "The open review still waits for your decision.")
 }

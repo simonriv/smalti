@@ -38,6 +38,7 @@ struct TilingState {
     var approvals: [PaneID: [PendingApproval]] = [:]
     /// F10: the review the agent of each pane waits on.
     var reviews: [PaneID: PendingReview] = [:]
+    var hasReviewEditor = true
 }
 
 extension TilingState {
@@ -95,6 +96,8 @@ final class TilingController {
         let reviews: IntegrationReviews?
         let reviewEntries: () -> [ReviewEntry]
         let reviewOf: (PaneID) -> PendingReview?
+        /// False once no Neovim was found: the review card says how to decide.
+        let hasReviewEditor: () -> Bool
     }
 
     var onChange: ((TilingState) -> Void)?
@@ -207,6 +210,8 @@ final class TilingController {
     private func decideOldest(approve: Bool) {
         guard let approvals = deps.agents.guards?.approvals, let pane = set.active.focusedPane else { return }
         if approvals.pending(in: pane).isEmpty, let review = deps.agents.guards?.reviewOf(pane) {
+            // Review 2: a key right after one decided an approval is not for the review the card now shows.
+            guard !approvals.decidedRecently(in: pane, now: Date()) else { return }
             return decide(approve ? .approve(review.id) : .submit(review.id))
         }
         let now = Date()
@@ -223,12 +228,8 @@ final class TilingController {
     private func decide(_ command: ReviewCommand) {
         guard let reviews = deps.agents.guards?.reviews else { return }
         switch command {
-        case .approve(let id):
-            reviews.approve(id)
-            show(.commandApproved)
-        case .submit(let id):
-            reviews.submit(id)
-            show(.commandRejected)
+        case .approve(let id): show(reviews.approve(id) ? .commandApproved : .approvalGone)
+        case .submit(let id): show(reviews.submit(id) ? .commandRejected : .approvalGone)
         case .reopen(let id): reviews.reopen(id)
         }
     }
@@ -950,6 +951,7 @@ final class TilingController {
         }
         if let reviews = deps.agents.guards?.reviews {
             for pane in set.active.panes { state.reviews[pane.id] = reviews.pending(in: pane.id) }
+            state.hasReviewEditor = deps.agents.guards?.hasReviewEditor() ?? true
         }
         return state
     }
@@ -1010,18 +1012,34 @@ extension UninstallClaudeIntegration: IntegrationCommand {}
 
 /// F10: the review pane opens and closes in this window.
 extension TilingController: ReviewHost {
+    /// Next to `beside`, in its workspace; it takes the focus only if `beside` had it (review 2).
+    func openReviewPane(command: String, directory: WorkingDirectory, beside: PaneID) -> PaneID? {
+        let request = OpenPaneRequest(
+            shell: config.shell, geometry: geometry, home: deps.home, directory: directory, initialInput: command + "\n"
+        )
+        do {
+            let pane = try OpenPane(engine: deps.engine, environment: deps.paneEnvironment).execute(
+                request, beside: beside, in: &set)
+            observe(pane)
+            publish()
+            return pane
+        } catch {
+            show(Self.message(for: error))
+            return nil
+        }
+    }
+
     func closeReviewPane(_ pane: PaneID) {
         guard set.workspace(containing: pane) != nil else { return }
         close(pane)
     }
 
-    /// The pane's agent waits for the user (not for an approval or a review) or has stopped: typing into it is safe.
+    func isFocused(_ pane: PaneID) -> Bool { set.active.focusedPane == pane }
+
+    /// The pane's agent waits for a prompt, so a message typed into it reaches the agent (review 2: never a shell,
+    /// a permission dialog or a held command).
     func isAgentWaiting(_ id: PaneID) -> Bool {
-        switch pane(id)?.agent?.state {
-        case .waiting(_, .approval), .waiting(_, .review): false
-        case .waiting, .stopped: true
-        case .working, .failed, nil: false
-        }
+        pane(id)?.agent?.state.acceptsTypedMessage ?? false
     }
 }
 
