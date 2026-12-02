@@ -299,8 +299,17 @@ final class ReviewTests: SmaltiUITestCase {
     private func captureReview(language: String) throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["SMALTI_CAPTURE"] == "1", "captures run on demand")
         try launchSmalti(review: true, language: language)
+        // Committed captures show no host, user or path of the machine: a bare prompt, a neutral workspace name and
+        // the repository's folder, with the hook's command cleared away.
+        openPalette()
+        app.typeText(language == "en" ? "renameworkspace" : "renombrar")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("acme")
+        app.typeKey(.return, modifierFlags: [])
         try makeRepository()
-        _ = try guardCommand("git push origin feature/x")
+        app.run("PS1='%# '; cd '\(repo.path(percentEncoded: false))'; clear")
+        _ = try guardCommand("git push origin feature/x", after: 2)
+        app.run("clear")
         waitForTerminals(2)
         waitForReviewPane(showing: "M app.txt")
         app.typeText("c")
