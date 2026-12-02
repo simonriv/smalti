@@ -7,6 +7,11 @@ public struct ReviewTexts: Sendable, Equatable {
     public let lineRange: TextTemplate
     public let baseSide: String
     public let more: PluralText
+    /// When the overflow file could not be written: the comments left out of the prompt.
+    public let notSent: PluralText
+    public let overflowUnwritable: TextTemplate
+    /// The agent itself tried to decide its review with `smalti review`.
+    public let selfReview: String
     public let rejectedWithoutComments: TextTemplate
     public let stillOpen: TextTemplate
     public let approvedLate: TextTemplate
@@ -18,6 +23,8 @@ public struct ReviewTexts: Sendable, Equatable {
     public let unreadableDraft: TextTemplate
     public let noBase: TextTemplate
     public let help: String
+    /// `?` in Neovim: every key, one per line.
+    public let helpDetail: [String]
     /// Neovim's review script: a binary file, the comment field's title, the approve confirmation and its yes key,
     /// and what it says when Smalti did not take the decision.
     public let binaryLabel: String
@@ -34,6 +41,13 @@ public struct ReviewTexts: Sendable, Equatable {
         baseSide: "(versión base, línea borrada)",
         more: PluralText(
             one: "Hay {count} comentario más en {path}.", other: "Hay {count} comentarios más en {path}."),
+        notSent: PluralText(
+            one: "{count} comentario no cupo y no se envió.", other: "{count} comentarios no cupieron y no se enviaron."
+        ),
+        overflowUnwritable:
+            "No se pudo guardar el resto de los comentarios ({reason}): se enviaron los que cabían y el borrador se conserva.",
+        selfReview:
+            "Solo el usuario decide la revisión de Smalti. No ejecutes `smalti review`: espera a que el usuario revise.",
         rejectedWithoutComments:
             "El usuario revisó el cambio en Smalti y no aprobó `{command}`. No lo ejecutes ni lo intentes por otra vía: pregúntale qué quiere cambiar.",
         stillOpen:
@@ -47,7 +61,14 @@ public struct ReviewTexts: Sendable, Equatable {
         noEditor: "No hay Neovim 0.10 o posterior: decide con ⌘⇧↩ o ⌘⇧⎋.",
         unreadableDraft: "No se pudieron leer los comentarios ({reason}): se rechazó sin ellos.",
         noBase: "No existe ninguna rama base ({branches}).",
-        help: "Tab archivo · ]c cambio · c comentar · x borrar · e editar · S enviar · A aprobar · q cerrar · ? ayuda",
+        help:
+            "Tab archivo · ]c cambio · c comentar · V rango · x borrar · e editar · S enviar · A aprobar · q cerrar · ? ayuda",
+        helpDetail: [
+            "↑ ↓  mover el cursor", "Tab ⇧Tab  archivo siguiente y anterior (o clic en la lista)",
+            "]c [c  cambio siguiente y anterior", "c  comentar la línea", "V ↑↓ c  comentar un rango de líneas",
+            "x  borrar el comentario de la línea", "e  editar el comentario de la línea",
+            "S  enviar los comentarios a Claude", "A  aprobar e integrar", "q  cerrar sin decidir", "?  esta ayuda",
+        ],
         binaryLabel: "binario", commentTitle: "Comentario (Enter guarda, Esc cancela)",
         confirmApprove: PluralText(
             one: "Hay {count} comentario sin enviar. ¿Aprobar de todas formas? (s/n)",
@@ -62,6 +83,12 @@ public struct ReviewTexts: Sendable, Equatable {
         baseSide: "(base version, deleted line)",
         more: PluralText(
             one: "{count} more comment is in {path}.", other: "{count} more comments are in {path}."),
+        notSent: PluralText(
+            one: "{count} comment did not fit and was not sent.",
+            other: "{count} comments did not fit and were not sent."),
+        overflowUnwritable:
+            "The rest of the comments could not be saved ({reason}): the ones that fit were sent and the draft is kept.",
+        selfReview: "Only the user decides Smalti's review. Do not run `smalti review`: wait for the user to review.",
         rejectedWithoutComments:
             "The user reviewed the change in Smalti and did not approve `{command}`. Do not run it or try another way: ask them what to change.",
         stillOpen:
@@ -75,7 +102,13 @@ public struct ReviewTexts: Sendable, Equatable {
         noEditor: "Neovim 0.10 or later is not available: decide with ⌘⇧↩ or ⌘⇧⎋.",
         unreadableDraft: "The comments could not be read ({reason}): rejected without them.",
         noBase: "None of the base branches exists ({branches}).",
-        help: "Tab file · ]c change · c comment · x delete · e edit · S send · A approve · q close · ? help",
+        help: "Tab file · ]c change · c comment · V range · x delete · e edit · S send · A approve · q close · ? help",
+        helpDetail: [
+            "↑ ↓  move the cursor", "Tab ⇧Tab  next and previous file (or click the list)",
+            "]c [c  next and previous change", "c  comment on the line", "V ↑↓ c  comment on a range of lines",
+            "x  delete the line's comment", "e  edit the line's comment", "S  send the comments to Claude",
+            "A  approve and integrate", "q  close without deciding", "?  this help",
+        ],
         binaryLabel: "binary", commentTitle: "Comment (Enter saves, Esc cancels)",
         confirmApprove: PluralText(
             one: "{count} comment is not sent. Approve anyway? (y/n)",

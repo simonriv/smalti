@@ -30,7 +30,7 @@ public enum IntegrationCommands {
 
 /// `git push` and `git merge`, past git's global options; a dry run or leaving a merge does not integrate.
 struct GitIntegrationRule: IntegrationCommandRule {
-    private static let optionsWithValue: Set<String> = ["-C", "-c"]
+    private static let optionsWithValue: Set<String> = ["-C", "-c", "--git-dir", "--work-tree", "--namespace"]
     private static let nonIntegrating: [String: Set<String>] = [
         "push": ["--dry-run", "-n"], "merge": ["--abort", "--quit"],
     ]

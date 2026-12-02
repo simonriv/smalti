@@ -45,10 +45,13 @@ public enum ReviewAction: String, Sendable, CaseIterable {
 public struct ReviewActionRequest: Equatable, Sendable {
     public let id: UUID
     public let action: ReviewAction
+    /// The pane the request came from (`SMALTI_PANE_ID`); only the review's own Neovim pane may decide.
+    public let pane: PaneID?
 
-    public init(id: UUID, action: ReviewAction) {
+    public init(id: UUID, action: ReviewAction, pane: PaneID?) {
         self.id = id
         self.action = action
+        self.pane = pane
     }
 }
 

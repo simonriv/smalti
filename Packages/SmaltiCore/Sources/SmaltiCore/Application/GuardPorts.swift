@@ -45,6 +45,8 @@ public struct GuardRequest: Sendable {
 @MainActor
 public protocol AllowedToolUseFollowUp: AnyObject {
     func takes(_ request: GuardRequest) -> Bool
+    /// Whether it would hold this call once allowed: such a call is never handed to Claude's own prompt (A1).
+    func holds(_ use: ToolUse) -> Bool
 }
 
 /// Port (F7.5): the guarded tool calls the panes' agents are waiting on.

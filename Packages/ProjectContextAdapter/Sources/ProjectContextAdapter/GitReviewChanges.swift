@@ -48,16 +48,36 @@ public struct GitReviewChanges: ReviewChanges {
             uncommittedCount: GitDiffParsing.entryCount(porcelain: porcelain))
     }
 
-    /// The first branch of the list that exists, skipping the checked-out one (it cannot be its own base).
+    /// The first branch of the list that exists, skipping the checked-out one (it cannot be its own base). A local
+    /// branch that is behind its `origin/` copy gives way to it: work started from the remote would otherwise show
+    /// commits already integrated elsewhere (review 1).
     private func baseBranch(_ candidates: [String], current: String, in root: String) async throws(ReviewChangesError)
         -> String
     {
         for name in candidates where name != current {
-            for (ref, shown) in [("refs/heads/\(name)", name), ("refs/remotes/origin/\(name)", "origin/\(name)")] {
-                if (try? await run(["rev-parse", "--verify", "--quiet", ref], in: root)) != nil { return shown }
+            let hasLocal = await exists("refs/heads/\(name)", in: root)
+            let hasRemote = await exists("refs/remotes/origin/\(name)", in: root)
+            switch (hasLocal, hasRemote) {
+            case (true, true):
+                return await isAncestor(name, of: "origin/\(name)", in: root) ? "origin/\(name)" : name
+            case (true, false): return name
+            case (false, true): return "origin/\(name)"
+            case (false, false): continue
             }
         }
         throw .noBaseBranch(tried: candidates)
+    }
+
+    private func exists(_ ref: String, in root: String) async -> Bool {
+        (try? await run(["rev-parse", "--verify", "--quiet", ref], in: root)) != nil
+    }
+
+    /// True when `branch` is an ancestor of `other` and not the same commit.
+    private func isAncestor(_ branch: String, of other: String, in root: String) async -> Bool {
+        guard (try? await run(["merge-base", "--is-ancestor", branch, other], in: root)) != nil else { return false }
+        let same = try? await run(["rev-parse", branch, other], in: root)
+        let lines = same?.split(separator: "\n") ?? []
+        return lines.count == 2 && lines[0] != lines[1]
     }
 
     private func read(_ operation: String, _ arguments: [String], in root: String) async throws(ReviewChangesError)

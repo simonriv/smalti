@@ -23,7 +23,8 @@ public struct ReviewPrompt: Equatable, Sendable {
     public let text: String
     public let overflow: String?
 
-    public static func compose(_ input: ReviewPromptInput, overflowPath: String, texts: ReviewTexts) -> ReviewPrompt {
+    /// Without `overflowPath` (it could not be written), the comments left out are only counted.
+    public static func compose(_ input: ReviewPromptInput, overflowPath: String?, texts: ReviewTexts) -> ReviewPrompt {
         let ordered = input.comments.sorted { ($0.path, $0.lines.lowerBound) < ($1.path, $1.lines.lowerBound) }
         let blocks = ordered.enumerated().map { block($1, number: $0 + 1, texts: texts) }
         let header = texts.prompt([
@@ -41,7 +42,7 @@ public struct ReviewPrompt: Equatable, Sendable {
             count += 1
         }
         let rest = blocks.dropFirst(count)
-        let closing = texts.more(rest.count, ["path": overflowPath])
+        let closing = overflowPath.map { texts.more(rest.count, ["path": $0]) } ?? texts.notSent(rest.count)
         return ReviewPrompt(text: shown + "\n\n" + closing, overflow: rest.joined(separator: "\n\n"))
     }
 

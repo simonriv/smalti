@@ -125,6 +125,26 @@ struct GitReviewChangesTests {
         #expect(set.files.map(\.path) == ["new.txt"])
     }
 
+    @Test func remoteWinsOverAStaleLocalBranch() async throws {
+        let origin = try ScratchRepo.withFeatureBranch()
+        try origin.git("checkout", "-q", "main")
+        let clone = try ScratchRepo()
+        try clone.git("remote", "add", "origin", origin.root)
+        try clone.git("fetch", "-q", "origin")
+        try clone.git("checkout", "-q", "-b", "main", "origin/main")
+        try origin.write("later.txt", "l\n")
+        try origin.commit("merged elsewhere")
+        try clone.git("fetch", "-q", "origin")
+        try clone.git("checkout", "-q", "-b", "feature/y", "origin/main")
+        try clone.write("mine.txt", "m\n")
+        try clone.commit("work")
+
+        let set = try await changes.changes(in: clone.root, baseBranches: ["main"])
+
+        #expect(set.baseBranch == "origin/main")
+        #expect(set.files.map(\.path) == ["mine.txt"])
+    }
+
     @Test func noBaseBranchSaysWhichWereTried() async throws {
         let repo = try ScratchRepo.withFeatureBranch()
 

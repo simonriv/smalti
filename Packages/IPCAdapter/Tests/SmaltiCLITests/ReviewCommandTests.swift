@@ -8,7 +8,8 @@ import Testing
 @Suite("smalti review")
 struct ReviewCommandTests {
     private static let id = "6F9619FF-8B86-D011-B42D-00C04FC964FF"
-    private static let environment = ["SMALTI_SOCKET": "/tmp/s.sock"]
+    private static let pane = "8D8AC610-566D-4EF0-9C22-186B2A5ED793"
+    private static let environment = ["SMALTI_SOCKET": "/tmp/s.sock", "SMALTI_PANE_ID": pane]
 
     private func run(
         _ arguments: [String], _ transport: FakeGuardTransport, environment: [String: String] = environment
@@ -30,6 +31,7 @@ struct ReviewCommandTests {
         #expect(request.kind == "review")
         #expect(request.hook == "submit")
         #expect(transport.payload["id"] as? String == Self.id)
+        #expect(request.pane == Self.pane)
     }
 
     @Test func okExitsZero() {

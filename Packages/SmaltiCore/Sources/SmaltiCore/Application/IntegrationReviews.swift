@@ -18,6 +18,8 @@ public enum ReviewChange: Equatable, Sendable {
     /// Open the review pane and show the card.
     case waiting(PendingReview)
     case expired(PendingReview)
+    /// A new command joined a review that had expired: its deadline is new.
+    case rescheduled(PendingReview)
     /// Neovim closed without deciding: the card stays.
     case closed(PendingReview)
     case reopen(PendingReview)
@@ -38,6 +40,19 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
     /// Whether the agent of a pane is waiting for the user (amber or stopped), so typing into it is safe.
     public var isAgentWaiting: (PaneID) -> Bool = { _ in false }
 
+    /// The words, the user's home (for commands without a working directory) and the guard's deadline.
+    public struct Context: Sendable {
+        public let texts: ReviewTexts
+        public let home: String
+        public let timeout: TimeInterval
+
+        public init(texts: ReviewTexts, home: String, timeout: TimeInterval) {
+            self.texts = texts
+            self.home = home
+            self.timeout = timeout
+        }
+    }
+
     private let changes: any ReviewChanges
     private let drafts: any ReviewDrafts
     private let texts: ReviewTexts
@@ -53,6 +68,12 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         var review: PendingReview
         var waiters: [Waiter]
         var isReady: Bool
+        /// Where git was asked: a command in another folder is another review.
+        let directory: String
+        /// The guard already answered once: the review outlives its hooks.
+        var hasExpired = false
+        /// The Neovim pane showing it, the only one whose `smalti review` counts.
+        var editor: PaneID?
     }
 
     private struct DiffKey: Hashable {
@@ -66,14 +87,12 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
     private var deliveries: [PaneID: [String]] = [:]
     private var lookups: [UUID: Task<Void, Never>] = [:]
 
-    public init(
-        changes: any ReviewChanges, drafts: any ReviewDrafts, texts: ReviewTexts, home: String, timeout: TimeInterval
-    ) {
+    public init(changes: any ReviewChanges, drafts: any ReviewDrafts, context: Context) {
         self.changes = changes
         self.drafts = drafts
-        self.texts = texts
-        self.home = home
-        self.timeout = timeout
+        texts = context.texts
+        home = context.home
+        timeout = context.timeout
     }
 
     public var allPending: [PendingReview] { entries.filter(\.isReady).map(\.review) }
@@ -85,19 +104,22 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
     // MARK: - Taking requests
 
     public func takes(_ request: GuardRequest) -> Bool {
-        guard settings.isEnabled, let command = request.use.command,
-            let found = IntegrationCommands.first(in: command, settings: settings, home: home)
-        else { return false }
+        guard settings.isEnabled, let command = request.use.command else { return false }
+        if Self.decidesAReview(command, home: home) {
+            request.reply(.deny(texts.selfReview))
+            return true
+        }
+        guard let found = IntegrationCommands.first(in: command, settings: settings, home: home) else { return false }
         let waiter = Waiter(requestID: request.id, reply: request.reply)
-        if let index = entries.firstIndex(where: { $0.review.pane == request.pane }) {
+        let directory = Self.directory(found.directory, cwd: request.use.cwd ?? home)
+        if let index = entries.firstIndex(where: { $0.review.pane == request.pane && $0.directory == directory }) {
             join(index, waiter, at: request.receivedAt)
             return true
         }
         let review = PendingReview(
             id: request.id, pane: request.pane, command: found.text, changeSet: nil, problem: nil,
             deadline: request.receivedAt.addingTimeInterval(timeout), isExpired: false)
-        entries.append(Entry(review: review, waiters: [waiter], isReady: false))
-        let directory = Self.directory(found.directory, cwd: request.use.cwd ?? home)
+        entries.append(Entry(review: review, waiters: [waiter], isReady: false, directory: directory))
         let id = request.id
         lookups[id] = Task { [changes, settings] in
             let result: Result<ReviewChangeSet, ReviewChangesError>
@@ -111,6 +133,19 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         return true
     }
 
+    public func holds(_ use: ToolUse) -> Bool {
+        guard settings.isEnabled, let command = use.command else { return false }
+        return IntegrationCommands.first(in: command, settings: settings, home: home) != nil
+    }
+
+    /// `smalti review …` (or `$SMALTI_CLI review …`) run by the agent: only Neovim's review pane may say it.
+    private static func decidesAReview(_ command: String, home: String) -> Bool {
+        ShellCommandLine.commands(in: command, home: home).contains { simple in
+            guard let program = simple.program, simple.arguments.first == "review" else { return false }
+            return program == "smalti" || program.contains("SMALTI_CLI")
+        }
+    }
+
     /// Lets the git lookups started so far finish (tests and the app's shutdown).
     func lookupsFinished() async {
         for task in lookups.values { await task.value }
@@ -120,6 +155,7 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         entries[index].waiters.append(waiter)
         guard entries[index].review.isExpired else { return }
         entries[index].review = entries[index].review.reopened(deadline: date.addingTimeInterval(timeout))
+        onChange?(.rescheduled(entries[index].review))
     }
 
     private static func directory(_ option: String?, cwd: String) -> String {
@@ -169,8 +205,28 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
     public func submit(_ id: UUID) {
         guard let index = readyIndex(id) else { return }
         let review = entries[index].review
-        let text = promptText(for: review)
-        decide(index, .deny(text), late: text)
+        let (text, keepsDraft) = promptText(for: review)
+        decide(index, .deny(text), late: text, keepsDraft: keepsDraft)
+    }
+
+    /// The review's Neovim pane, the only one whose `smalti review` decides it.
+    public func editorOpened(_ pane: PaneID, for id: UUID) {
+        guard let index = readyIndex(id) else { return }
+        entries[index].editor = pane
+    }
+
+    /// A decision from `smalti review`: applied only when it comes from the review's own Neovim pane.
+    @discardableResult
+    public func handle(_ request: ReviewActionRequest) -> Bool {
+        guard let index = readyIndex(request.id), let editor = entries[index].editor, request.pane == editor else {
+            return false
+        }
+        switch request.action {
+        case .submit: submit(request.id)
+        case .approve: approve(request.id)
+        case .close: close(request.id)
+        }
+        return true
     }
 
     public func close(_ id: UUID) {
@@ -187,45 +243,46 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         entries.firstIndex { $0.isReady && $0.review.id == id }
     }
 
-    private func promptText(for review: PendingReview) -> String {
+    /// The prompt, and whether the draft must stay because some comments could not be kept anywhere else.
+    private func promptText(for review: PendingReview) -> (String, Bool) {
         let rejected = texts.rejectedWithoutComments(["command": review.command])
         let draft: ReviewDraft?
         do {
             draft = try drafts.read(review.id)
         } catch {
             onChange?(.problem(pane: review.pane, message: texts.unreadableDraft(["reason": error.detail])))
-            return rejected
+            return (rejected, false)
         }
-        guard let draft, !draft.comments.isEmpty, let set = review.changeSet else { return rejected }
-        let prompt = ReviewPrompt.compose(
-            ReviewPromptInput(command: review.command, changeSet: set, comments: draft.comments),
-            overflowPath: drafts.overflowPath(for: review.id), texts: texts)
-        guard let overflow = prompt.overflow else { return prompt.text }
+        guard let draft, !draft.comments.isEmpty, let set = review.changeSet else { return (rejected, false) }
+        let input = ReviewPromptInput(command: review.command, changeSet: set, comments: draft.comments)
+        let prompt = ReviewPrompt.compose(input, overflowPath: drafts.overflowPath(for: review.id), texts: texts)
+        guard let overflow = prompt.overflow else { return (prompt.text, false) }
         do {
             try drafts.writeOverflow(overflow, for: review.id)
+            return (prompt.text, false)
         } catch {
-            onChange?(.problem(pane: review.pane, message: texts.unreadableDraft(["reason": error.detail])))
+            onChange?(.problem(pane: review.pane, message: texts.overflowUnwritable(["reason": error.detail])))
+            return (ReviewPrompt.compose(input, overflowPath: nil, texts: texts).text, true)
         }
-        return prompt.text
     }
 
     /// Answers the waiting hooks, or, past the deadline, queues `late` for the agent's pane.
-    private func decide(_ index: Int, _ decision: GuardDecision, late: String) {
+    private func decide(_ index: Int, _ decision: GuardDecision, late: String, keepsDraft: Bool = false) {
         let review = entries[index].review
         if review.isExpired {
             deliveries[review.pane, default: []].append(late)
-            finish(index, with: nil)
+            finish(index, with: nil, keepsDraft: keepsDraft)
             if isAgentWaiting(review.pane) { agentWaiting(in: review.pane) }
         } else {
-            finish(index, with: decision)
+            finish(index, with: decision, keepsDraft: keepsDraft)
         }
     }
 
-    private func finish(_ index: Int, with decision: GuardDecision?) {
+    private func finish(_ index: Int, with decision: GuardDecision?, keepsDraft: Bool = false) {
         let entry = entries.remove(at: index)
         if let decision { for waiter in entry.waiters { waiter.reply(decision) } }
         guard entry.isReady else { return }
-        drafts.remove(entry.review.id)
+        if !keepsDraft { drafts.remove(entry.review.id) }
         onChange?(.decided(id: entry.review.id, pane: entry.review.pane))
     }
 
@@ -240,6 +297,7 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
                 waiter.reply(.deny(texts.stillOpen(["command": review.command])))
             }
             entries[index].waiters = []
+            entries[index].hasExpired = true
             entries[index].review = review.expired()
             onChange?(.expired(entries[index].review))
         }
@@ -258,6 +316,11 @@ public final class IntegrationReviews: AllowedToolUseFollowUp {
         }
         entries[index].waiters.removeAll { $0.requestID == requestID }
         guard entries[index].waiters.isEmpty, !entries[index].review.isExpired else { return }
+        // A review the user kept open past a deadline outlives the hooks that came back to it.
+        if entries[index].hasExpired {
+            entries[index].review = entries[index].review.expired()
+            return
+        }
         finish(index, with: nil)
     }
 

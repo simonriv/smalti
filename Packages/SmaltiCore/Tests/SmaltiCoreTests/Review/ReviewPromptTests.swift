@@ -116,6 +116,16 @@ struct ReviewPromptTests {
         #expect(prompt.overflow?.contains("1. f001, línea 1") == false)
     }
 
+    @Test func withoutAnOverflowFileTheRestIsCountedAsNotSent() {
+        let prompt = ReviewPrompt.compose(
+            ReviewPromptInput(command: "git push", changeSet: Self.changeSet, comments: Self.manyComments),
+            overflowPath: nil, texts: .spanish)
+        let shown = prompt.text.components(separatedBy: "\n\n").count - 2
+
+        #expect(prompt.text.hasSuffix("\(300 - shown) comentarios no cupieron y no se enviaron."))
+        #expect(prompt.text.utf8.count <= ReviewPrompt.maximumBytes)
+    }
+
     @Test func limitIsTheGuardInputLimit() {
         #expect(ReviewPrompt.maximumBytes == 65_536)
     }

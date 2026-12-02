@@ -17,7 +17,9 @@ enum ReviewCommand {
             return EventCommand.usageError
         }
         guard let socket = invocation.environment["SMALTI_SOCKET"], !socket.isEmpty,
-            let line = try? IPCCodec.encode(IPCRequest(review: arguments[1], id: arguments[3])),
+            let line = try? IPCCodec.encode(
+                IPCRequest(review: arguments[1], id: arguments[3], pane: invocation.environment["SMALTI_PANE_ID"] ?? "")
+            ),
             let answer = try? transport.exchange(
                 line, to: socket, connectTimeout: EventCommand.connectTimeout, answerTimeout: answerTimeout),
             let response = try? IPCCodec.decodeResponse(answer.prefix { $0 != UInt8(ascii: "\n") })

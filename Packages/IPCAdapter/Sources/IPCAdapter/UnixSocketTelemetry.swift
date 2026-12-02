@@ -92,7 +92,8 @@ private struct Delivery: Sendable {
         guard let action = ReviewAction(rawValue: request.hook),
             let id = (payload?["id"] as? String).flatMap(UUID.init(uuidString:))
         else { return IPCResponse(ok: false, error: "bad review request \(request.hook)") }
-        reviews.yield(ReviewActionRequest(id: id, action: action))
+        let pane = UUID(uuidString: request.pane).map(PaneID.init(rawValue:))
+        reviews.yield(ReviewActionRequest(id: id, action: action, pane: pane))
         return IPCResponse(ok: true, error: nil)
     }
 

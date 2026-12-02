@@ -30,9 +30,10 @@ public struct IPCRequest: Equatable, Sendable {
         self.init(version: IPCLimits.version, kind: Self.guardKind, pane: pane, hook: hook, payload: payload)
     }
 
-    public init(review action: String, id: String) {
+    /// `pane` is the asking pane (`SMALTI_PANE_ID`): the app takes the decision only from the review's own pane.
+    public init(review action: String, id: String, pane: String) {
         let payload = (try? JSONSerialization.data(withJSONObject: ["id": id])) ?? Data("{}".utf8)
-        self.init(version: IPCLimits.version, kind: Self.reviewKind, pane: "", hook: action, payload: payload)
+        self.init(version: IPCLimits.version, kind: Self.reviewKind, pane: pane, hook: action, payload: payload)
     }
 
     init(version: Int, kind: String, pane: String, hook: String, payload: Data) {

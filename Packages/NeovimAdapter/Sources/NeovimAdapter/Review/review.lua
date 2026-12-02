@@ -12,6 +12,14 @@ local ns = vim.api.nvim_create_namespace("smalti_review")
 
 local state = { index = 1, comments = {} }
 
+-- Reopening a review (⌘K «Reabrir revisión…») brings back the comments already written for it.
+if vim.fn.filereadable(manifest.draft) == 1 then
+  local ok, saved = pcall(vim.json.decode, table.concat(vim.fn.readfile(manifest.draft), "\n"))
+  if ok and type(saved) == "table" and saved.id == manifest.id and type(saved.comments) == "table" then
+    state.comments = saved.comments
+  end
+end
+
 -- Options ------------------------------------------------------------------------------------------------------
 
 vim.o.termguicolors = true
@@ -39,6 +47,12 @@ vim.api.nvim_set_hl(0, "SmaltiReviewCurrent", { fg = colors.accent, bold = true 
 -- Git (read only) ----------------------------------------------------------------------------------------------
 
 local function show(revision, path)
+  -- A submodule is a commit id, not a file: show the commit it points at.
+  local entry = vim.fn.systemlist({ "git", "--no-pager", "-C", manifest.root, "ls-tree", revision, "--", path })[1]
+  local commit = entry and entry:match("^160000 commit (%x+)")
+  if commit then
+    return { "Subproject commit " .. commit }
+  end
   local lines = vim.fn.systemlist({ "git", "--no-pager", "-C", manifest.root, "show", revision .. ":" .. path })
   if vim.v.shell_error ~= 0 then
     return {}
@@ -94,12 +108,21 @@ local function current_file()
   return manifest.files[state.index]
 end
 
+-- A comment on the base side of a renamed file names the old path: its line numbers belong to that file.
+local function path_for(file, side)
+  return (side == "base" and file.oldPath) or file.path
+end
+
+local function belongs(comment, file)
+  return comment.path == path_for(file, comment.side)
+end
+
 -- Comments -----------------------------------------------------------------------------------------------------
 
-local function comments_in(path)
+local function comments_in(file)
   local count = 0
   for _, comment in ipairs(state.comments) do
-    if comment.path == path then
+    if belongs(comment, file) then
       count = count + 1
     end
   end
@@ -109,7 +132,7 @@ end
 local function render_list()
   local lines = {}
   for _, file in ipairs(manifest.files) do
-    local count = comments_in(file.path)
+    local count = comments_in(file)
     lines[#lines + 1] = file.status .. " " .. file.path .. (count > 0 and (" (" .. count .. ")") or "")
   end
   vim.bo[list_buffer].modifiable = true
@@ -126,7 +149,7 @@ local function render_comments()
     vim.api.nvim_buf_clear_namespace(buffer_of(side), ns, 0, -1)
   end
   for _, comment in ipairs(state.comments) do
-    if comment.path == file.path then
+    if belongs(comment, file) then
       local buffer = buffer_of(comment.side)
       local last = math.min(comment["end"], vim.api.nvim_buf_line_count(buffer)) - 1
       vim.api.nvim_buf_set_extmark(buffer, ns, last, 0, {
@@ -136,10 +159,14 @@ local function render_comments()
   end
 end
 
+-- Written next to the draft and renamed over it: a Neovim that dies mid-write leaves the previous draft whole.
 local function write_draft()
   vim.fn.mkdir(vim.fn.fnamemodify(manifest.draft, ":h"), "p", tonumber("700", 8))
   local draft = { version = 1, id = manifest.id, comments = state.comments }
-  vim.fn.writefile({ vim.json.encode(draft) }, manifest.draft)
+  local temporary = manifest.draft .. ".tmp"
+  if vim.fn.writefile({ vim.json.encode(draft) }, temporary) == 0 then
+    vim.uv.fs_rename(temporary, manifest.draft)
+  end
 end
 
 local function changed()
@@ -149,7 +176,7 @@ local function changed()
 end
 
 local function comment_at(line, side)
-  local path = current_file().path
+  local path = path_for(current_file(), side)
   for index, comment in ipairs(state.comments) do
     if comment.path == path and comment.side == side and comment.start <= line and line <= comment["end"] then
       return index, comment
@@ -197,7 +224,7 @@ local function add_comment(first, last)
   end
   local start, finish = math.min(first, last), math.max(first, last)
   local quote = vim.api.nvim_buf_get_lines(buffer_of(side), start - 1, finish, false)
-  local path = current_file().path
+  local path = path_for(current_file(), side)
   ask("", function(text)
     state.comments[#state.comments + 1] = {
       path = path, side = side, start = start, ["end"] = finish, quote = quote, text = text,
@@ -313,7 +340,7 @@ local function approve()
 end
 
 local function help()
-  local lines = vim.split(S.help, " · ", { plain = true })
+  local lines = S.helpDetail
   local buffer = vim.api.nvim_create_buf(false, true)
   vim.api.nvim_buf_set_lines(buffer, 0, -1, false, lines)
   local width = 0

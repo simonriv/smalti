@@ -30,7 +30,7 @@ struct IntegrationReviewsTests {
 
     private func reviews(enabled: Bool = true) -> IntegrationReviews {
         let reviews = IntegrationReviews(
-            changes: changes, drafts: drafts, texts: .spanish, home: "/Users/u", timeout: 600)
+            changes: changes, drafts: drafts, context: .init(texts: .spanish, home: "/Users/u", timeout: 600))
         reviews.settings = ReviewSettings(isEnabled: enabled, baseBranches: ["develop"], commands: [])
         reviews.onChange = { [log] in log.items.append($0) }
         return reviews
@@ -357,6 +357,143 @@ struct IntegrationReviewsTests {
         #expect(reviews.allPending.isEmpty)
     }
 
+    @Test func retryAfterExpiryAnnouncesItsDeadline() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        _ = await waitingReview(reviews, replies: replies)
+        reviews.expire(now: t0.addingTimeInterval(600))
+        let retry = ReplyLog()
+
+        await take(request(at: 700, replies: retry), in: reviews)
+
+        #expect(log.items.last.map { if case .rescheduled = $0 { true } else { false } } == true)
+        #expect(reviews.expire(now: t0.addingTimeInterval(1_299)) == t0.addingTimeInterval(1_300))
+    }
+
+    @Test func retryAfterExpiryExpiresAgain() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        _ = await waitingReview(reviews, replies: replies)
+        reviews.expire(now: t0.addingTimeInterval(600))
+        let retry = ReplyLog()
+        await take(request(at: 700, replies: retry), in: reviews)
+
+        reviews.expire(now: t0.addingTimeInterval(1_300))
+
+        #expect(retry.all == [.deny(ReviewTexts.spanish.stillOpen(["command": "git push"]))])
+    }
+
+    @Test func cancellingARetryAfterExpiryKeepsTheReview() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        reviews.expire(now: t0.addingTimeInterval(600))
+        let retry = ReplyLog()
+        let again = request(at: 700, replies: retry)
+        await take(again, in: reviews)
+
+        reviews.cancel(again.id)
+
+        #expect(reviews.pending(in: pane)?.id == id)
+        #expect(reviews.pending(in: pane)?.isExpired == true)
+        #expect(drafts.removed.isEmpty)
+    }
+
+    @Test func otherRepositoryGetsItsOwnReview() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        changes.set(.success(Self.changeSet(files: [ChangedFile(path: "b", status: .added)])), for: "/other")
+        let other = ReplyLog()
+
+        await take(request(cwd: "/other", replies: other), in: reviews)
+        reviews.approve(id)
+
+        #expect(replies.all == [.allow])
+        #expect(other.all.isEmpty)
+        #expect(changes.directories == ["/repo", "/other"])
+    }
+
+    @Test func unwritableOverflowKeepsTheDraftAndSaysSo() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        drafts.drafts[id] = ReviewDraft(
+            id: id,
+            comments: (1...300).map {
+                ReviewComment(
+                    path: "f\($0)", side: .head, lines: 1...1, quote: [], text: String(repeating: "x", count: 1_000))
+            })
+        drafts.writeFailure = .unwritable(path: "/o.md", reason: "full")
+
+        reviews.submit(id)
+
+        guard case .deny(let text) = replies.all.first else {
+            Issue.record("not denied")
+            return
+        }
+        #expect(!text.contains("/o.md"))
+        #expect(!text.contains("overflow"))
+        #expect(drafts.removed.isEmpty)
+        #expect(
+            log.items.contains(
+                .problem(pane: pane, message: ReviewTexts.spanish.overflowUnwritable(["reason": "/o.md: full"]))))
+    }
+
+    // MARK: - Who may decide
+
+    @Test func agentCannotRunTheReviewCommand() async {
+        let replies = ReplyLog()
+
+        await take(request("smalti review approve --id 1", replies: replies), in: reviews())
+
+        #expect(replies.all == [.deny(ReviewTexts.spanish.selfReview)])
+    }
+
+    @Test func agentCannotRunTheReviewCommandThroughTheVariable() async {
+        let replies = ReplyLog()
+
+        await take(request("\"$SMALTI_CLI\" review submit --id 1", replies: replies), in: reviews())
+
+        #expect(replies.all == [.deny(ReviewTexts.spanish.selfReview)])
+    }
+
+    @Test func editorActionIsApplied() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        let editor = PaneID()
+        reviews.editorOpened(editor, for: id)
+
+        let applied = reviews.handle(ReviewActionRequest(id: id, action: .approve, pane: editor))
+
+        #expect(applied)
+        #expect(replies.all == [.allow])
+    }
+
+    @Test func actionFromAnotherPaneIsIgnored() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+        reviews.editorOpened(PaneID(), for: id)
+
+        let applied = reviews.handle(ReviewActionRequest(id: id, action: .approve, pane: pane))
+
+        #expect(!applied)
+        #expect(replies.all.isEmpty)
+    }
+
+    @Test func actionWithoutAnEditorIsIgnored() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+
+        let applied = reviews.handle(ReviewActionRequest(id: id, action: .submit, pane: nil))
+
+        #expect(!applied)
+        #expect(replies.all.isEmpty)
+    }
+
     // MARK: - Things going away
 
     @Test func cancelledHookClosesTheReview() async {
@@ -408,6 +545,7 @@ struct ApprovalsFollowUpTests {
             taken.append(request.use.command ?? "")
             return true
         }
+        func holds(_ use: ToolUse) -> Bool { use.command?.contains("git push") == true }
     }
 
     private func request(_ command: String, replies: ReplyLog) -> GuardRequest {
@@ -438,5 +576,59 @@ struct ApprovalsFollowUpTests {
 
         #expect(taker.taken.isEmpty)
         #expect(approvals.allPending.count == 1)
+    }
+
+    @Test func approvedAskIsOfferedToTheFollowUp() {
+        let replies = ReplyLog()
+        let taker = Taker()
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+        approvals.followUp = taker
+        approvals.receive(request("terraform destroy && git push", replies: replies))
+
+        approvals.approve(approvals.allPending.first?.id ?? UUID())
+
+        #expect(taker.taken == ["terraform destroy && git push"])
+        #expect(replies.all.isEmpty)
+    }
+
+    @Test func rememberedAskIsOfferedToTheFollowUp() throws {
+        let replies = ReplyLog()
+        let taker = Taker()
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+        approvals.followUp = taker
+        let remembered = RememberedApprovals(store: InMemoryApprovedCommands(), digest: FakeCommandDigest())
+        let command = "terraform destroy && git push"
+        guard
+            case .ask(let subject) = ScreenToolUse.verdict(
+                for: ToolUse(tool: "Bash", command: command, cwd: "/p"),
+                context: GuardContext(settings: .standard, environmentHosts: [], texts: .spanish), home: "/Users/u")
+        else {
+            Issue.record("not asked")
+            return
+        }
+        try remembered.remember(command, subject: subject, project: "/p")
+        approvals.remembered = remembered
+
+        approvals.receive(request(command, replies: replies))
+
+        #expect(taker.taken == [command])
+        #expect(replies.all.isEmpty)
+    }
+
+    @Test func heldCommandsAreNeverHandedOver() {
+        let replies = ReplyLog()
+        let taker = Taker()
+        let approvals = AgentApprovals(home: "/Users/u", texts: .spanish)
+        approvals.followUp = taker
+        approvals.settings.delegateAfterSeconds = 30
+        let held = GuardRequest(
+            id: UUID(), pane: PaneID(), use: ToolUse(tool: "Bash", command: "terraform destroy && git push", cwd: "/p"),
+            environmentHosts: [], localVerdict: .allow, receivedAt: Date(), acceptsQuestion: true,
+            reply: { replies.record($0) })
+
+        approvals.receive(held)
+
+        #expect(approvals.allPending.count == 1)
+        #expect(approvals.allPending.first?.delegateAt == nil)
     }
 }

@@ -25,6 +25,7 @@ public struct ReviewManifest: Codable, Equatable, Sendable {
     /// The interface words the script shows, in the app's language.
     public struct Strings: Codable, Equatable, Sendable {
         public let help: String
+        public let helpDetail: [String]
         public let binary: String
         public let commentTitle: String
         public let confirmApproveOne: String
@@ -59,7 +60,7 @@ public struct ReviewManifest: Codable, Equatable, Sendable {
         self.draft = draft
         self.cli = cli
         strings = Strings(
-            help: texts.help, binary: texts.binaryLabel, commentTitle: texts.commentTitle,
+            help: texts.help, helpDetail: texts.helpDetail, binary: texts.binaryLabel, commentTitle: texts.commentTitle,
             confirmApproveOne: texts.confirmApprove.one.raw, confirmApproveOther: texts.confirmApprove.other.raw,
             yesKey: texts.yesKey, sendFailed: texts.sendFailed,
             uncommitted: changeSet.uncommittedCount > 0 ? texts.uncommitted(changeSet.uncommittedCount) : nil)

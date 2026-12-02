@@ -40,12 +40,12 @@ private struct ReviewRepo {
         ]
     }
 
-    private static func write(_ text: String, to path: String, in root: String) throws {
+    static func write(_ text: String, to path: String, in root: String) throws {
         try Data(text.utf8).write(to: URL(filePath: root).appending(path: path))
     }
 
     @discardableResult
-    private static func git(_ arguments: [String], in root: String) throws -> String {
+    static func git(_ arguments: [String], in root: String) throws -> String {
         let process = Process()
         process.executableURL = URL(filePath: "/usr/bin/git")
         process.arguments =
@@ -81,9 +81,10 @@ struct ReviewScriptTests {
     private let folder = URL(filePath: "/private/tmp/smalti-rs-\(UUID().uuidString.prefix(8))")
     private let id = UUID()
 
-    private func start() throws -> (TestNeovim, ReviewRepo, String) {
+    private func start(draft: String? = nil) throws -> (TestNeovim, ReviewRepo, String) {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let repo = try ReviewRepo(in: folder)
+        if let draft { try Data(draft.utf8).write(to: folder.appending(path: "draft.json")) }
         let log = folder.appending(path: "cli.log").path
         let cli = folder.appending(path: "smalti").path
         try Data("#!/bin/sh\necho \"$@\" >> '\(log)'\n".utf8).write(to: URL(filePath: cli))
@@ -117,6 +118,16 @@ struct ReviewScriptTests {
             timeout: 2)
         guard case .string(let json) = value else { throw CocoaError(.coderReadCorrupt) }
         return try JSONDecoder().decode(Snapshot.self, from: Data(json.utf8))
+    }
+
+    private func lua(_ code: String, _ nvim: TestNeovim) throws -> MsgPackValue {
+        try NeovimRPC.call(
+            socket: nvim.socket, method: "nvim_exec_lua", params: [.string(code), .array([])], timeout: 2)
+    }
+
+    private func draftInode() throws -> Int {
+        let path = folder.appending(path: "draft.json").path
+        return try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? Int ?? -1
     }
 
     private func draft() throws -> ReviewDraft {
@@ -184,10 +195,10 @@ struct ReviewScriptTests {
         try input("]c", nvim)
         try input("c", nvim)
         try input("Falta el valor<CR>", nvim)
-        try input("3GVj", nvim)
+        try input("<Down>V<Down>", nvim)
         try input("c", nvim)
         try input("Rango<CR>", nvim)
-        try input("G", nvim)
+        try input("<Down><Down>", nvim)
         try input("c", nvim)
         try input("temporal<CR>", nvim)
         try input("x", nvim)
@@ -203,6 +214,67 @@ struct ReviewScriptTests {
                 ReviewComment(path: "new.txt", side: .head, lines: 1...1, quote: ["keep me"], text: "renombrado"),
             ])
         #expect(cliCalls(log) == ["review submit --id \(id.uuidString)"])
+    }
+
+    @Test func reopeningKeepsTheSavedComments() throws {
+        let saved =
+            #"{"version":1,"id":"ID","comments":[{"path":"app.txt","side":"head","start":2,"end":2,"quote":["TWO"],"text":"guardado"}]}"#
+        let (nvim, _, _) = try start(draft: saved.replacingOccurrences(of: "ID", with: id.uuidString))
+
+        let shown = try snapshot(nvim)
+        try input("S", nvim)
+
+        #expect(shown.comments == 1)
+        #expect(shown.list.first == "M app.txt (1)")
+        #expect(try draft().comments.map(\.text) == ["guardado"])
+    }
+
+    @Test func draftOfAnotherReviewIsIgnored() throws {
+        let other =
+            #"{"version":1,"id":"00000000-0000-0000-0000-000000000000","comments":[{"path":"app.txt","side":"head","start":1,"end":1,"quote":["one"],"text":"ajeno"}]}"#
+        let (nvim, _, _) = try start(draft: other)
+
+        #expect(try snapshot(nvim).comments == 0)
+    }
+
+    @Test func helpLineNamesTheRangeKey() throws {
+        #expect(ReviewTexts.spanish.help.contains("V rango"))
+        #expect(ReviewTexts.english.help.contains("V range"))
+    }
+
+    @Test func questionMarkShowsEveryKey() throws {
+        let (nvim, _, _) = try start()
+
+        try input("?", nvim)
+
+        #expect(
+            try lua("return vim.api.nvim_buf_get_lines(0, 0, -1, false)", nvim)
+                == .array(ReviewTexts.spanish.helpDetail.map { .string($0) }))
+    }
+
+    @Test func draftIsReplacedNotRewrittenInPlace() throws {
+        let (nvim, _, _) = try start()
+        try input("c", nvim)
+        try input("uno<CR>", nvim)
+        let first = try draftInode()
+
+        try input("c", nvim)
+        try input("dos<CR>", nvim)
+
+        #expect(try draftInode() != first)
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "draft.json.tmp").path))
+    }
+
+    @Test func baseCommentOnARenameNamesTheOldPath() throws {
+        let (nvim, _, _) = try start()
+        try input("<Tab><Tab><Tab>", nvim)
+
+        try input("<C-w>h", nvim)
+        try input("c", nvim)
+        try input("viejo<CR>", nvim)
+
+        #expect(try draft().comments.first?.path == "old.txt")
+        #expect(try draft().comments.first?.side == .base)
     }
 
     @Test func commentOnTheBaseSide() throws {
@@ -286,6 +358,62 @@ struct ReviewScriptTests {
     }
 }
 
+/// Spec F10 (review 1, M10): a submodule shows the commits it points at, not two empty sides.
+@Suite("Review script with a submodule", .serialized, .enabled(if: TestNeovim.isAvailable))
+struct ReviewScriptSubmoduleTests {
+    private let folder = URL(filePath: "/private/tmp/smalti-rsm-\(UUID().uuidString.prefix(8))")
+
+    @Test func submoduleShowsItsCommits() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sub = folder.appending(path: "sub").path
+        let root = folder.appending(path: "repo").path
+        try FileManager.default.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+        try ReviewRepo.git(["init", "-q", "-b", "main"], in: sub)
+        try ReviewRepo.write("a\n", to: "a.txt", in: sub)
+        try ReviewRepo.git(["add", "-A"], in: sub)
+        try ReviewRepo.git(["commit", "-q", "-m", "one"], in: sub)
+        let old = try ReviewRepo.git(["rev-parse", "HEAD"], in: sub)
+        try ReviewRepo.git(["init", "-q", "-b", "main"], in: root)
+        try ReviewRepo.git(["-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "sub"], in: root)
+        try ReviewRepo.git(["commit", "-q", "-m", "base"], in: root)
+        let base = try ReviewRepo.git(["rev-parse", "HEAD"], in: root)
+        try ReviewRepo.git(["checkout", "-q", "-b", "feature/x"], in: root)
+        try ReviewRepo.write("b\n", to: "b.txt", in: root + "/sub")
+        try ReviewRepo.git(["add", "-A"], in: root + "/sub")
+        try ReviewRepo.git(["commit", "-q", "-m", "two"], in: root + "/sub")
+        let new = try ReviewRepo.git(["rev-parse", "HEAD"], in: root + "/sub")
+        try ReviewRepo.git(["add", "sub"], in: root)
+        try ReviewRepo.git(["commit", "-q", "-m", "bump"], in: root)
+        let head = try ReviewRepo.git(["rev-parse", "HEAD"], in: root)
+        let manifest = ReviewManifest(
+            id: UUID(),
+            changeSet: ReviewChangeSet(
+                root: root, headBranch: "feature/x", baseBranch: "main", baseRevision: base, headRevision: head,
+                files: [ChangedFile(path: "sub", status: .modified)], uncommittedCount: 0),
+            draft: folder.appending(path: "draft.json").path, cli: "/usr/bin/true", texts: .spanish,
+            colors: ReviewManifest.Colors(
+                accent: "#7AA2F7", added: "#1E3A2A", deleted: "#3A1E24", changed: "#2A2F45", text: "#E6E6E6",
+                muted: "#8A8F98"))
+        let manifestPath = folder.appending(path: "manifest.json").path
+        try ReviewLaunch.write(manifest, to: manifestPath)
+        let nvim = try TestNeovim(
+            arguments: ["-u", try #require(ReviewLaunch.scriptPath)],
+            environment: ["SMALTI_REVIEW_MANIFEST": manifestPath])
+
+        let head1 = try NeovimRPC.call(
+            socket: nvim.socket, method: "nvim_exec_lua",
+            params: [.string("return vim.api.nvim_buf_get_lines(0, 0, -1, false)"), .array([])], timeout: 2)
+        let base1 = try NeovimRPC.call(
+            socket: nvim.socket, method: "nvim_exec_lua",
+            params: [.string("return SmaltiReview.baseLines()"), .array([])],
+            timeout: 2)
+
+        #expect(head1 == .array([.string("Subproject commit \(new)")]))
+        #expect(base1 == .array([.string("Subproject commit \(old)")]))
+    }
+}
+
 /// Spec F10, C10: how the review pane is launched.
 @Suite("Review launch")
 struct ReviewLaunchTests {
@@ -332,6 +460,7 @@ struct ReviewLaunchTests {
                 accent: "#1", added: "#2", deleted: "#3", changed: "#4", text: "#5", muted: "#6"))
 
         #expect(manifest.strings.help == ReviewTexts.spanish.help)
+        #expect(manifest.strings.helpDetail == ReviewTexts.spanish.helpDetail)
         #expect(manifest.strings.yesKey == "s")
         #expect(manifest.strings.confirmApproveOne.contains("{count}"))
         #expect(manifest.uncommitted == 2)
