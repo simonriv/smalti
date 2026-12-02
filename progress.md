@@ -592,5 +592,5 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] T11 · De punta a punta, plazo, textos y documentos
 - [x] Revisión intermedia 2 (1 crítico, 5 importantes, 8 menores, corregidos) + regresión (`ReviewTests`, `ApprovalTests`, `LocalizationTests`, `CommandPaletteTests`, `EditorTests`: 62/62) + mutación 81,5 % (4 sobrevivientes muertos y verificados a mano, 1 equivalente eliminado)
 #### Bloque 4 · Cierre
-- [ ] T12 · Capturas, checklist y revisión final
-- [ ] T13 · 0.10.0, PRs, release y despliegue
+- [x] T12 · Capturas, checklist (`docs/specs/F10-checklist.md`), GPU en reposo 0,4 %, revisión final (1 crítico, 2 importantes, 8 menores, corregidos), mutación de cierre 93,4 %
+- [ ] T13 · 0.10.0 (notas en `docs/releases/v0.10.0.md`), PRs, release y despliegue

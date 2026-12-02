@@ -23,13 +23,23 @@ Spec: `docs/specs/F10-revision.md` · Plan: `docs/plans/F10-revision.md` · Fech
 | C9 | Una revisión completa solo con las teclas de la ayuda | ✅ `ReviewScriptTests/helpKeysWriteCommentsInTwoFilesAndSend` (comentar línea y rango, borrar, cambiar de archivo, enviar) y `questionMarkShowsEveryKey` |
 | C10 | Nada en el repo ni en `~/.config/nvim`; nvim `--clean` | ✅ `readingLeavesTheRepositoryAsItWas` (índice y estado intactos; `--no-optional-locks` verificado a mano), `ReviewLaunchTests/commandIsCleanAndOwnScript` |
 | C11 | Inglés y español | ✅ `ReviewTexts` en la auditoría de catálogos; `strings-catalog.test.sh`; XCUITest `testEnglishReviewHasNoSpanish` |
-| C12 | Mutación ≥ 80 % en lo que cambió la fase | ver «Mutación» |
+| C12 | Mutación ≥ 80 % en lo que cambió la fase | ✅ **93,4 %** al cierre (ver «Mutación») |
 
 ## Mutación
 
 - Revisión intermedia 1: 86,6 % (113 mutantes en líneas cambiadas); los 11 sobrevivientes, muertos con pruebas nuevas verificadas aplicando el mutante a mano.
 - Revisión intermedia 2: 81,5 % (39 mutantes en lo cambiado desde la 1); 4 sobrevivientes muertos con pruebas nuevas verificadas a mano y 1 equivalente (un campo que ya no se leía), eliminado.
-- Cierre: pendiente.
+- Cierre (`--changed-since origin/develop`, 165 mutantes): **93,4 %**; los 8 sobrevivientes, muertos con pruebas nuevas verificadas aplicando el mutante a mano.
+
+## Revisiones
+
+- Intermedia 1 (dominio y adaptadores): 1 crítico, 5 importantes y 7 menores, corregidos con RED→GREEN.
+- Intermedia 2 (app): 1 crítico (texto tardío que un shell habría ejecutado), 5 importantes y 8 menores, corregidos; regresión `ReviewTests`, `ApprovalTests`, `LocalizationTests`, `CommandPaletteTests`, `EditorTests` en verde.
+- Final: 1 crítico (el lector de procesos perdía salidas cortas al terminar el proceso, anterior a la fase: también los datos del prompt de F5), 2 importantes y 8 menores, corregidos; regresión de cierre (las cinco clases y `HelpTests`) en verde. La prueba de estrés del lector corre a demanda: `SMALTI_STRESS=1 swift test --package-path Packages/ProjectContextAdapter --filter CommandRunnerTests`.
+
+## GPU en reposo (pendiente de F9)
+
+`scripts/measure-gpu-idle.sh 5` bajo `check-daily-untouched.sh`, con la Mac quieta: 0,2 / 0,2 / 0,3 / 0,5 / 0,6 % → **media 0,4 %** (criterio ≤ 10 %); CPU de la app 0,1–0,3 %; WindowServer 1,2–1,8 %. Con la revisión apagada no hay procesos ni lecturas nuevas (C1).
 
 ## Capturas
 

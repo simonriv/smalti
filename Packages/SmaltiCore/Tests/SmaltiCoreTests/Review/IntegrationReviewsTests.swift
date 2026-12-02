@@ -673,6 +673,79 @@ struct IntegrationReviewsTests {
         #expect(reviews.pending(in: pane)?.problem == "Git no pudo leer el cambio (merge-base: exit 128).")
     }
 
+    // MARK: - Closing mutation
+
+    @Test func holdsOnlyIntegrationCommandsWhenEnabled() {
+        let use = { (command: String) in ToolUse(tool: "Bash", command: command, cwd: "/repo") }
+
+        #expect(reviews(enabled: false).holds(use("git push")) == false)
+        #expect(reviews().holds(use("git status")) == false)
+        #expect(reviews().holds(use("git push")) == true)
+    }
+
+    @Test func submitWithoutCommentsDropsTheDraft() async {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        let id = await waitingReview(reviews, replies: replies)?.id ?? UUID()
+
+        reviews.submit(id)
+
+        #expect(drafts.removed == [id])
+    }
+
+    @Test func pastDeadlineBeforeGitAnswersAnswersNobody() {
+        let replies = ReplyLog()
+        let reviews = reviews()
+        changes.set(.success(Self.changeSet()), for: "/repo")
+        _ = reviews.takes(request(replies: replies))
+
+        reviews.expire(now: t0.addingTimeInterval(10_000))
+
+        #expect(replies.all.isEmpty)
+    }
+
+    private func lateApproval(askedBy session: String?, current: String?) async -> IntegrationReviews {
+        let reviews = reviews()
+        reviews.sessionOf = { _ in session }
+        let id = await waitingReview(reviews, replies: ReplyLog())?.id ?? UUID()
+        reviews.expire(now: t0.addingTimeInterval(600))
+        reviews.approve(id)
+        reviews.sessionOf = { _ in current }
+        return reviews
+    }
+
+    private var deliveries: Int { log.items.filter { if case .deliver = $0 { true } else { false } }.count }
+    private var problems: Int { log.items.filter { if case .problem = $0 { true } else { false } }.count }
+
+    @Test func sameSessionGetsItWithoutAWarning() async {
+        let reviews = await lateApproval(askedBy: "s1", current: "s1")
+
+        reviews.agentWaiting(in: pane)
+
+        #expect(deliveries == 1)
+        #expect(problems == 0)
+    }
+
+    @Test func unknownAskingSessionGetsItOnceWithoutAWarning() async {
+        let reviews = await lateApproval(askedBy: nil, current: "s2")
+
+        reviews.agentWaiting(in: pane)
+        reviews.agentWaiting(in: pane)
+
+        #expect(deliveries == 1)
+        #expect(problems == 0)
+    }
+
+    @Test func otherSessionIsWarnedOnce() async {
+        let reviews = await lateApproval(askedBy: "s1", current: "s2")
+
+        reviews.agentWaiting(in: pane)
+        reviews.agentWaiting(in: pane)
+
+        #expect(problems == 1)
+        #expect(deliveries == 0)
+    }
+
     // MARK: - Things going away
 
     /// Review 2 (M12): Claude cancelling the tool ends its wait, not the user's review: it stays open, its draft
