@@ -55,3 +55,15 @@ public final class InMemoryReviewDrafts: ReviewDrafts {
         removed.append(id)
     }
 }
+
+/// `PaneTyping` that records what was typed where.
+@MainActor
+public final class FakePaneTyping: PaneTyping {
+    public private(set) var typed: [(text: String, submit: Bool, pane: PaneID)] = []
+
+    public init() {}
+
+    public func type(_ text: String, submit: Bool, in pane: PaneID) {
+        typed.append((text, submit, pane))
+    }
+}
