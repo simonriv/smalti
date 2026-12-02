@@ -76,8 +76,9 @@ final class PaneContainerView: NSView {
         setAccessibilityValue(isFocused ? "focused" : nil)
     }
 
-    /// F7.5: shows the card while a command waits for approval here, and removes it when none does.
-    func showApproval(_ content: ApprovalCardContent?) {
+    /// F7.5: shows the card while a command waits for approval (or, F10, a review) here, and removes it when none
+    /// does.
+    func showApproval(_ content: PaneCard?) {
         guard let content else {
             approvalCard?.removeFromSuperview()
             approvalCard = nil
@@ -93,7 +94,10 @@ final class PaneContainerView: NSView {
             approvalCard = card
             clip.addSubview(card, positioned: .above, relativeTo: nil)
         }
-        card.show(content)
+        switch content {
+        case .approval(let approval): card.show(approval)
+        case .review(let review): card.show(review: review)
+        }
         needsLayout = true
     }
 

@@ -65,6 +65,8 @@ public final class AgentApprovals {
     public var onChange: ((AgentApprovalChange) -> Void)?
     /// A1: the commands approved for good; nil remembers nothing.
     public var remembered: RememberedApprovals?
+    /// F10: offered every call the guard allows; it may hold it for a review.
+    public weak var followUp: (any AllowedToolUseFollowUp)?
     private let home: String
     private let timeout: TimeInterval
     private let projectRoot: (String) -> String
@@ -73,6 +75,8 @@ public final class AgentApprovals {
 
     private struct Entry {
         let approval: PendingApproval
+        /// F10: the original call, offered to `followUp` once approved.
+        let request: GuardRequest
         let reply: @Sendable (GuardDecision) -> Void
         /// The exact text, only in memory, for «aprobar siempre»; nil when the CLI cut it.
         let command: String?
@@ -129,7 +133,8 @@ public final class AgentApprovals {
         }
         let context = GuardContext(settings: settings, environmentHosts: request.environmentHosts, texts: texts)
         switch ScreenToolUse.verdict(for: request.use, context: context, home: home) {
-        case .allow: request.reply(.allow)
+        case .allow:
+            allow(request)
         case .deny(let denial): request.reply(.deny(denial.reason))
         case .ask(let subject): askOrRemember(request, subject)
         }
@@ -148,8 +153,17 @@ public final class AgentApprovals {
             onChange?(.rememberedUnavailable(pane: request.pane, error))
             return enqueue(request, subject)
         }
-        request.reply(.allow)
+        // Final review: held for a review instead, it was not allowed by the rule (yet).
+        guard !allow(request) else { return }
         onChange?(.allowedByRule(pane: request.pane, project: project))
+    }
+
+    /// F10: an allowed call first goes to `followUp`, which may hold it for a review. True when it was held.
+    @discardableResult
+    private func allow(_ request: GuardRequest) -> Bool {
+        if followUp?.takes(request) == true { return true }
+        request.reply(.allow)
+        return false
     }
 
     private func blockedLocally(_ request: GuardRequest, _ denial: GuardDenial) {
@@ -163,7 +177,8 @@ public final class AgentApprovals {
 
     private func enqueue(_ request: GuardRequest, _ subject: ApprovalSubject) {
         guard queue.count < Self.maximumPending else { return request.reply(.deny(texts.tooManyPending)) }
-        let canBeHandedOver = request.acceptsQuestion && subject.isFullyJudged
+        let isHeld = followUp?.holds(request.use) ?? false
+        let canBeHandedOver = request.acceptsQuestion && subject.isFullyJudged && !isHeld
         let approval = PendingApproval(
             id: request.id, pane: request.pane, subject: subject, since: request.receivedAt,
             deadline: request.receivedAt.addingTimeInterval(timeout),
@@ -172,7 +187,8 @@ public final class AgentApprovals {
         let isHandedOverAtOnce = isScreenLocked && isDelegating && canBeHandedOver
         queue.append(
             Entry(
-                approval: approval, reply: request.reply, command: request.isTruncated ? nil : request.use.command,
+                approval: approval, request: request, reply: request.reply,
+                command: request.isTruncated ? nil : request.use.command,
                 canBeHandedOver: canBeHandedOver))
         // Review 1 note: handed over at once, it never shows a card nor notifies about one.
         guard !isHandedOverAtOnce else { return delegate(approval) }
@@ -213,6 +229,12 @@ public final class AgentApprovals {
         guard decide() else { return .nothingWaiting }
         lastKeyDecision[pane] = now
         return .decided
+    }
+
+    /// F10 (review 2): a key decided a command of the pane a moment ago; the card may now show a review the user
+    /// has not read.
+    public func decidedRecently(in pane: PaneID, now: Date) -> Bool {
+        lastKeyDecision[pane].map { now.timeIntervalSince($0) < Self.rereadInterval } ?? false
     }
 
     @discardableResult
@@ -307,7 +329,7 @@ public final class AgentApprovals {
     private func settle(_ id: UUID, with decision: GuardDecision, approved: Bool) -> Bool {
         guard let index = queue.firstIndex(where: { $0.approval.id == id }) else { return false }
         let entry = queue.remove(at: index)
-        entry.reply(decision)
+        if approved { allow(entry.request) } else { entry.reply(decision) }
         let remaining = pending(in: entry.approval.pane).count
         onChange?(.settled(entry.approval, approved: approved, remaining: remaining))
         return true

@@ -72,39 +72,60 @@ public struct SystemCommandRunner: CommandRunner {
 }
 
 /// Collects a pipe's bytes through `readabilityHandler` (a dispatch source, not a blocked thread).
+///
+/// F10 final review (C1): `finish` first stops new reads and waits for the one in flight, then drains the pipe.
+/// Before, a chunk the handler had already read but not yet appended was dropped (git's short outputs came back
+/// empty under load, and an empty diff let a push through unreviewed).
 private final class OutputCollector: @unchecked Sendable {
-    // Safe: `data` and `isClosed` are only touched under `lock`.
-    private let lock = NSLock()
+    // Safe: `data`, `isStopping`, `isClosed` and `readsInFlight` are only touched under `condition`.
+    private let condition = NSCondition()
     private var data = Data()
+    private var isStopping = false
     private var isClosed = false
+    private var readsInFlight = 0
     private let handle: FileHandle
 
     init(_ handle: FileHandle) {
         self.handle = handle
-        handle.readabilityHandler = { [weak self] readable in
-            let chunk = readable.availableData
-            self?.lock.withLock {
-                if !(self?.isClosed ?? true) { self?.data.append(chunk) }
-            }
-        }
+        handle.readabilityHandler = { [weak self] readable in self?.collect(readable) }
+    }
+
+    private func collect(_ readable: FileHandle) {
+        condition.lock()
+        guard !isStopping, !isClosed else { return condition.unlock() }
+        readsInFlight += 1
+        condition.unlock()
+        let chunk = readable.availableData
+        condition.lock()
+        data.append(chunk)
+        readsInFlight -= 1
+        condition.broadcast()
+        condition.unlock()
     }
 
     /// What arrived up to now plus whatever is already waiting, without waiting for the end of the pipe.
     func finish() -> String {
+        condition.lock()
+        isStopping = true
+        while readsInFlight > 0 { condition.wait() }
+        condition.unlock()
+        handle.readabilityHandler = nil
         let pending = Self.drain(handle)
-        let text = lock.withLock { () -> String in
-            data.append(pending)
-            return String(decoding: data, as: UTF8.self)
-        }
+        condition.lock()
+        data.append(pending)
+        let text = String(decoding: data, as: UTF8.self)
+        condition.unlock()
         close()
         return text
     }
 
     func close() {
-        let wasOpen = lock.withLock { () -> Bool in
-            defer { isClosed = true }
-            return !isClosed
-        }
+        condition.lock()
+        let wasOpen = !isClosed
+        isClosed = true
+        isStopping = true
+        while readsInFlight > 0 { condition.wait() }
+        condition.unlock()
         guard wasOpen else { return }
         handle.readabilityHandler = nil
         try? handle.close()

@@ -5,7 +5,7 @@ import SmaltiCore
 
 /// `TerminalEngine` backed by libghostty: one `GhosttySurfaceView` per pane.
 @MainActor
-public final class GhosttyTerminalEngine: TerminalEngine {
+public final class GhosttyTerminalEngine: TerminalEngine, PaneTyping {
     private let runtime: GhosttyRuntime
     private var views: [PaneID: GhosttySurfaceView] = [:]
     /// Where Smalti's zsh startup file lives (per-pane history); nil disables it.
@@ -156,6 +156,13 @@ public final class GhosttyTerminalEngine: TerminalEngine {
     /// Presses Return in the pane, as if typed.
     public func pressReturn(_ pane: PaneID) {
         views[pane]?.pressReturn()
+    }
+
+    /// F10 (`PaneTyping`): the text as one paste, then Return as a key so a bracketed-paste program submits it.
+    public func type(_ text: String, submit: Bool, in pane: PaneID) {
+        guard let view = views[pane] else { return }
+        view.paste(text: text)
+        if submit { view.pressReturn() }
     }
 
     /// The cursor's cell in the pane's view, in points from its top-left corner.

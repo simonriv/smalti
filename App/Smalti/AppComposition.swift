@@ -75,6 +75,11 @@ final class AppComposition {
     /// F7.6: the updater; nil in Smalti Dev unless a UI test passes `-SmaltiUpdateFeedURL`.
     private let updates = AppComposition.makeUpdates()
     private var approvalTimer: Timer?
+    /// F10: the reviews before integrating, their Neovim panes and their deadline.
+    private var reviews: IntegrationReviews?
+    private var reviewCoordinator: ReviewCoordinator?
+    private var reviewTimer: Timer?
+    private var reviewDrafts: FileReviewDrafts?
     /// A1 (tests): `-SmaltiDelegateAfterSeconds`, which wins over `[guards] delegate_after_seconds`.
     private var delegateAfterOverride: Int?
     private var screenLock: ScreenLockObserver?
@@ -206,6 +211,7 @@ final class AppComposition {
             ? SocketLocation.socketFile(
                 named: "input", stateDirectory: state, temporaryDirectory: FileManager.default.temporaryDirectory)
             : nil
+        let endpoints = Self.ipcEndpoints(socket: socket, inputSocket: inputSocket)
         let environment = PaneEnvironment(
             version: Self.version,
             extra: [
@@ -214,7 +220,7 @@ final class AppComposition {
                 "SMALTI_LANGUAGE": InterfaceLanguage.current.rawValue,
             ],
             files: PaneFileLocator(stateDirectory: state),
-            ipc: Self.ipcEndpoints(socket: socket, inputSocket: inputSocket), telemetry: startTelemetry(startup))
+            ipc: endpoints, telemetry: startTelemetry(startup))
         harnesses = Self.harnessRegistry(startup.settings)
         timelineSources = Self.transcriptSources(startup.settings)
         layoutSharing = LayoutSharing(
@@ -259,6 +265,7 @@ final class AppComposition {
         restorePreferences = archive
         startAppearance(startup)
         let (controller, visibility) = makeController(dependencies, initial: startup.initial)
+        startReviews(startup, engine: engine, cli: endpoints?.cli)
         listenForAgents(on: socket, controller: controller)
         if let inputSocket { startInput(on: inputSocket, settings: inputSettings, startup: startup, engine: engine) }
         startObservatory(startup, controller: controller)
@@ -457,6 +464,11 @@ final class AppComposition {
                 claudeTelemetry?.apply(config.extras)
                 approvals?.settings = guardSettings(config.guards)
                 scheduleApprovalExpiry()
+                reviews?.settings = config.review
+                // Review 2: turning the review off leaves an open one waiting for its decision; say so.
+                if !config.review.isEnabled, reviews?.allPending.isEmpty == false {
+                    composition.controller.report(ReviewTexts.current.stillOpenAfterDisable)
+                }
                 input?.sendPromptStyle()
             }
             mainMenu?.refresh()
@@ -1091,13 +1103,23 @@ final class AppComposition {
             // Final review: a hook Claude cancelled takes its card away.
             let cancellations = telemetry.cancellations()
             Task { [weak self] in
-                for await id in cancellations { self?.approvals?.cancel(id) }
+                for await id in cancellations {
+                    self?.approvals?.cancel(id)
+                    self?.reviews?.cancel(id)
+                }
+            }
+            // F10: what Neovim's review mode decided; only the review's own pane counts.
+            let reviewActions = telemetry.reviewActions()
+            Task { [weak self] in
+                for await action in reviewActions { self?.reviews?.handle(action) }
             }
             Task { [weak self] in
                 for await event in events {
                     // The window that holds the pane applies it; the others ignore a pane they do not have.
                     self?.compositions.forEach { $0.controller.handle(event) }
                     self?.observatory?.agentEvent(event)
+                    // F10: a review decided after its deadline reaches the agent once it waits.
+                    if self?.isAgentWaiting(event.pane) == true { self?.reviews?.agentWaiting(in: event.pane) }
                     // F5 "Agentes que esperan": the quiet prompts of the workspace show it without a keypress.
                     if let workspace = self?.workspace(containing: event.pane)?.id {
                         self?.input?.agentsChanged(in: workspace)
@@ -1220,14 +1242,99 @@ final class AppComposition {
         approvals.remembered = remembered
         approvals.onChange = { [weak self] change in self?.approvalChanged(change) }
         self.approvals = approvals
+        let drafts = FileReviewDrafts(directory: state.appending(path: "reviews"))
+        reviewDrafts = drafts
+        let reviews = IntegrationReviews(
+            changes: GitReviewChanges(), drafts: drafts,
+            context: .init(texts: .current, home: home, timeout: startup.settings.approvalTimeout))
+        reviews.settings = startup.initial.config.review
+        reviews.onChange = { [weak self] change in self?.reviewChanged(change) }
+        reviews.isAgentWaiting = { [weak self] pane in self?.isAgentWaiting(pane) ?? false }
+        reviews.sessionOf = { [weak self] pane in
+            self?.composition(containing: pane)?.controller.set.workspaces.lazy.compactMap { workspace in
+                workspace.panes.first { $0.id == pane }?.agent?.sessionID
+            }.first
+        }
+        approvals.followUp = reviews
+        self.reviews = reviews
         watchScreenLock(lockedAtLaunch: startup.settings.isScreenLockedAtLaunch)
         var agents = base
         agents.guards = TilingController.GuardDependencies(
             approvals: approvals, entries: { [weak self] in self?.approvalEntries() ?? [] },
             panesChanged: { [weak self] in self?.retainApprovals() },
             secrets: ProtectProjectSecrets(permissions: ClaudeProjectPermissions(), home: home),
-            projectRoot: projectRoot, remembered: remembered)
+            projectRoot: projectRoot, remembered: remembered, reviews: reviews,
+            reviewEntries: { [weak self] in self?.reviewEntries() ?? [] },
+            reviewOf: { [weak self] pane in self?.review(of: pane) },
+            hasReviewEditor: { [weak self] in self?.reviewCoordinator?.hasEditor ?? true })
         return agents
+    }
+
+    // MARK: - Review before integrating (F10)
+
+    /// The review panes: Smalti's Neovim review mode, with a Neovim 0.10 or later found once at launch.
+    private func startReviews(_ startup: Startup, engine: GhosttyTerminalEngine, cli: URL?) {
+        guard let reviews, let cli else { return }
+        let path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
+        let explicit = startup.settings.reviewNvim
+        let settings = ReviewCoordinator.Settings(
+            findNvim: { await ReviewLaunch.supportedNvim(explicit: explicit, path: path) }, cli: cli,
+            socketDirectory: Self.editorSocketDirectory(startup.settings),
+            reviewsDirectory: startup.settings.stateDirectory.appending(path: "reviews"),
+            draftPath: { [weak self] id in self?.reviewDrafts?.draftPath(for: id) ?? "" },
+            colors: { [weak self] in ReviewManifest.Colors.from(self?.controller?.theme ?? startup.theme) })
+        let coordinator = ReviewCoordinator(
+            reviews: reviews, settings: settings,
+            ports: .init(typing: engine, host: { [weak self] pane in self?.composition(containing: pane)?.controller }))
+        coordinator.onEditorKnown = { [weak self] in self?.compositions.forEach { $0.controller.refresh() } }
+        reviewCoordinator = coordinator
+    }
+
+    private func reviewChanged(_ change: ReviewChange) {
+        reviewCoordinator?.handle(change)
+        compositions.forEach { $0.controller.handleReview(change) }
+        scheduleReviewExpiry()
+    }
+
+    /// The waiting reviews of every window, with their workspace's name.
+    private func reviewEntries() -> [ReviewEntry] {
+        (reviews?.allPending ?? []).compactMap { review in
+            let set = composition(containing: review.pane)?.controller.set
+            let workspace = set?.workspace(containing: review.pane).flatMap { id in
+                set?.workspaces.first { $0.id == id }?.name
+            }
+            return workspace.map {
+                ReviewEntry(
+                    review: review, workspace: $0,
+                    canReopen: reviewCoordinator?.editor(of: review.id) == nil && review.changeSet != nil
+                        && reviewCoordinator?.hasEditor == true)
+            }
+        }
+    }
+
+    /// The review a pane's keys decide: its agent's, or the one its Neovim review mode shows.
+    private func review(of pane: PaneID) -> PendingReview? {
+        reviews?.pending(in: pane)
+            ?? reviews?.allPending.first { reviewCoordinator?.editor(of: $0.id) == pane }
+    }
+
+    private func isAgentWaiting(_ pane: PaneID) -> Bool {
+        composition(containing: pane)?.controller.isAgentWaiting(pane) ?? false
+    }
+
+    /// One timer, for the nearest review deadline.
+    private func scheduleReviewExpiry() {
+        reviewTimer?.invalidate()
+        reviewTimer = nil
+        guard let deadline = reviews?.nextDeadline else { return }
+        let timer = Timer(timeInterval: max(0, deadline.timeIntervalSinceNow), repeats: false) { [weak self] _ in
+            Task { @MainActor in
+                self?.reviews?.expire(now: Date())
+                self?.scheduleReviewExpiry()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        reviewTimer = timer
     }
 
     /// `[guards]` with the tests' delegation delay, when one was given.
@@ -1282,8 +1389,11 @@ final class AppComposition {
 
     /// Requests of panes no window has any more are denied.
     private func retainApprovals() {
-        let panes = compositions.flatMap { $0.controller.set.workspaces.flatMap(\.panes).map(\.id) }
-        approvals?.retain(Set(panes))
+        let panes = Set(compositions.flatMap { $0.controller.set.workspaces.flatMap(\.panes).map(\.id) })
+        approvals?.retain(panes)
+        // F10: a review whose agent pane is gone is denied; a review pane gone is a review closed undecided.
+        for review in reviews?.allPending ?? [] where !panes.contains(review.pane) { reviews?.paneClosed(review.pane) }
+        reviewCoordinator?.retain(panes)
     }
 
     /// The Claude integration and its state, asked once at launch (F5.6).
@@ -1374,6 +1484,7 @@ final class AppComposition {
     func saveForQuit() async {
         // F7.5: every waiting command is denied before the socket closes; nobody would approve it.
         approvals?.stop()
+        reviews?.stop()
         // F7.7 review 2: an open welcome card puts its previewed theme back (quitting skips `close`'s overlays).
         compositions.forEach { $0.closeOverlays() }
         // Block 4 review (I1): an Appearance change of the last 300 ms is written before quitting.

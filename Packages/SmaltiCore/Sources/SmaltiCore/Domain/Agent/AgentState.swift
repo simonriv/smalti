@@ -34,6 +34,8 @@ public enum WaitReason: Equatable, Sendable {
     case attention(String)
     /// F7.5: Smalti holds a guarded command until the user approves it.
     case approval(ApprovalSubject)
+    /// F10: Smalti holds an integrating command until the user reviews it.
+    case review(command: String)
 }
 
 /// The state shown for an agent, always with the same colour: working green, waiting amber, failed red,
@@ -49,6 +51,16 @@ public enum AgentState: Equatable, Sendable {
         switch self {
         case .working, .waiting: true
         case .failed, .stopped: false
+        }
+    }
+
+    /// F10 (review 2): whether a message typed into the pane reaches the agent as a prompt: only while it waits for
+    /// one (its turn ended, or it raised a notification). Never in a permission dialog (Return would choose for the
+    /// user), never while Smalti holds it, and never once it stopped (the pane is a shell that would run the text).
+    public var acceptsTypedMessage: Bool {
+        switch self {
+        case .waiting(_, .turnFinished), .waiting(_, .attention): true
+        case .waiting, .working, .failed, .stopped: false
         }
     }
 

@@ -40,6 +40,8 @@ public enum EditorError: Error, Equatable, Sendable {
     case socketPathTooLong(path: String)
     case unreachable(socket: String, reason: String)
     case rejected(socket: String, reason: String)
+    /// F10: the review's manifest could not be written.
+    case manifestUnwritable(path: String, reason: String)
 }
 
 /// Each Smalti Neovim pane listens on its own socket, under a short directory: `sun_path` holds 104 bytes.

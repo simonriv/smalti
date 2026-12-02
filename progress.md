@@ -566,3 +566,31 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] Revisión intermedia 2 (2 importantes, 8 menores, corregidos) + regresión (`ApprovalTests` 19/19, idioma 2/2) + mutación 97,8 % (sobreviviente muerto y verificado a mano)
 #### Cierre
 - [x] Revisión final (6 menores, corregidos), mutación de cierre 100 %, checklist, capturas y PR
+
+## F10 · Revisión antes de integrar
+
+### Spec
+- [x] Aprobada (2026-12-01, `docs/specs/F10-revision.md`): opcional, la guardia retiene los comandos de integración, modo revisión propio en Neovim, comentarios por el `deny`
+
+### Plan
+- [x] `docs/plans/F10-revision.md`
+
+#### Bloque 1 · Dominio
+- [x] T1 · `[review]` en la configuración
+- [x] T2 · `IntegrationCommands`
+- [x] T3 · Comentarios, cambios y prompt
+- [x] T4 · `IntegrationReviews` y el enganche con la guardia
+- [x] T5 · Escribir en el panel de Claude
+#### Bloque 2 · Adaptadores
+- [x] T6 · `GitReviewChanges`
+- [x] T7 · Borrador, IPC y `smalti review`
+- [x] T8 · `review.lua` y su manifiesto
+- [x] Revisión intermedia 1 (1 crítico, 5 importantes, 7 menores, corregidos) + mutación 86,6 % (11 sobrevivientes muertos y verificados a mano)
+#### Bloque 3 · App
+- [x] T9 · Composición y panel de revisión
+- [x] T10 · Tarjeta, atajos, notificación y ⌘K
+- [x] T11 · De punta a punta, plazo, textos y documentos
+- [x] Revisión intermedia 2 (1 crítico, 5 importantes, 8 menores, corregidos) + regresión (`ReviewTests`, `ApprovalTests`, `LocalizationTests`, `CommandPaletteTests`, `EditorTests`: 62/62) + mutación 81,5 % (4 sobrevivientes muertos y verificados a mano, 1 equivalente eliminado)
+#### Bloque 4 · Cierre
+- [x] T12 · Capturas, checklist (`docs/specs/F10-checklist.md`), GPU en reposo 0,4 %, revisión final (1 crítico, 2 importantes, 8 menores, corregidos), mutación de cierre 93,4 %
+- [ ] T13 · 0.10.0 (notas en `docs/releases/v0.10.0.md`), PRs, release y despliegue
