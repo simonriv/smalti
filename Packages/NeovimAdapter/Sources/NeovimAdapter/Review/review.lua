@@ -25,7 +25,8 @@ end
 vim.o.termguicolors = true
 vim.o.mouse = "a"
 vim.o.laststatus = 3
-vim.o.statusline = S.help:gsub("%%", "%%%%")
+-- `%<` at the end: a narrow pane cuts the help line's last keys, never its first ones.
+vim.o.statusline = S.help:gsub("%%", "%%%%") .. "%<"
 vim.o.swapfile = false
 vim.o.showmode = false
 vim.o.ruler = false
@@ -79,7 +80,8 @@ vim.bo[list_buffer].bufhidden = "hide"
 local list_window = vim.api.nvim_get_current_win()
 local base_window = vim.api.nvim_open_win(scratch({}), false, { split = "right", win = list_window })
 local head_window = vim.api.nvim_open_win(scratch({}), false, { split = "right", win = base_window })
-vim.api.nvim_win_set_width(list_window, 32)
+-- A quarter of the pane, between 18 and 32 columns: a narrow pane keeps room for the diff.
+vim.api.nvim_win_set_width(list_window, math.max(18, math.min(32, math.floor(vim.o.columns / 4))))
 vim.wo[list_window].winfixwidth = true
 vim.wo[list_window].cursorline = true
 vim.wo[list_window].number = false

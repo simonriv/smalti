@@ -150,7 +150,8 @@ struct ReviewScriptTests {
         #expect(shown.list == ["M app.txt", "A blob.bin", "D gone.txt", "R new.txt"])
         #expect(shown.diffWindows == 2)
         #expect(shown.modifiable == [false, false])
-        #expect(shown.statusline == ReviewTexts.spanish.help)
+        // A narrow pane cuts the help line at its end, never its first keys.
+        #expect(shown.statusline == ReviewTexts.spanish.help + "%<")
         #expect(shown.mouse.contains("a"))
         #expect(shown.headLines == ["one", "TWO", "three", "four", "five", "six"])
     }

@@ -32,7 +32,7 @@ Coding agents are great at working in parallel and terrible at telling you what 
 | --- | --- |
 | **Tiling and agent state.** Dwindle, columns or master + stack; every pane shows its agent working (green), waiting for you (amber) or failed (red). ⌘J jumps to the one waiting. | **Session timeline (⇧⌘T).** Every turn of Claude Code and Codex, tools folded with their status, searchable across the project and copyable whole. |
 | **Resume sessions.** Claude Code, Codex, Antigravity and OpenCode come back where they were when you reopen Smalti, with ⇧⌘O to search them all. | **Observatory (⇧⌘A).** Tokens, cost estimate, context and activity per session, local models and your Mac's CPU, GPU and memory. |
-| **Ports and processes (⇧⌘U, ⇧⌘M).** What listens and what runs, which pane started it, and stopping it safely (SIGTERM first, confirmation before SIGKILL). | **Guards for agents.** Destructive commands against production and reads of secrets pause for your approval in a native card. |
+| **Ports and processes (⇧⌘U, ⇧⌘M).** What listens and what runs, which pane started it, and stopping it safely (SIGTERM first, confirmation before SIGKILL). | **Guards for agents.** Destructive commands against production and reads of secrets pause for your approval in a native card. Optionally (`[review] enabled = true`), `git push`, merges and deploys wait for a review in Neovim, and your comments go back to Claude as one prompt. |
 | **Projects (⌘O).** A repo's layout lives in `.smalti/layout.json` and opens with its panes and commands, after you approve them. | **Yours to tweak.** Themes, a prompt studio, Neovim beside the agent, shareable layouts, English and Spanish. |
 
 <table>

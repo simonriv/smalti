@@ -8,10 +8,10 @@ final class ReviewTests: SmaltiUITestCase {
     private static let nvim = ["/opt/homebrew/bin/nvim", "/usr/local/bin/nvim"].first {
         FileManager.default.isExecutableFile(atPath: $0)
     }
-    private func launchSmalti(review: Bool, _ extra: [String] = []) throws {
+    private func launchSmalti(review: Bool, _ extra: [String] = [], language: String = "es") throws {
         let nvim = try XCTUnwrap(Self.nvim, "these tests need Neovim 0.10 or later")
         let config = review ? "[review]\nenabled = true\nbase_branches = [\"develop\"]\n" : ""
-        let app = XCUIApplication.isolatedSmalti()
+        let app = XCUIApplication.isolatedSmalti(language: language)
         app.writeConfig(config)
         app.launchArguments += ["-SmaltiReviewNvim", nvim] + extra
         launch(app)
@@ -91,7 +91,8 @@ final class ReviewTests: SmaltiUITestCase {
         let shown = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in (review.value as? String)?.contains(text) == true }, object: nil)
         XCTAssertEqual(
-            XCTWaiter().wait(for: [shown], timeout: timeout), .completed, "review pane: \(review.value ?? "nil")")
+            XCTWaiter().wait(for: [shown], timeout: timeout), .completed,
+            "review pane: \((review.value as? String ?? "nil").replacingOccurrences(of: "\n", with: " ⏎ "))")
     }
 
     // MARK: - C1 and opening
@@ -184,5 +185,83 @@ final class ReviewTests: SmaltiUITestCase {
         waitForTerminals(2)
         waitForReviewPane(showing: "M app.txt")
         XCTAssertEqual(contents(out), "", "closing Neovim decided the review")
+    }
+
+    // MARK: - C4, C7, C8 and C11
+
+    /// C4: two comments in two files, written only with the keys of Neovim's help line, reach Claude as one prompt.
+    func testCommentsReachClaudeAsOnePrompt() throws {
+        try launchSmalti(review: true)
+        try makeRepository()
+        let out = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+        waitForReviewPane(showing: "M app.txt")
+
+        app.typeText("c")
+        app.typeText("uno")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("c")
+        app.typeText("dos")
+        app.typeKey(.return, modifierFlags: [])
+        app.typeText("S")
+
+        waitFor(out, toContain: "exit=0")
+        let answer = contents(out)
+        XCTAssertEqual(answer.components(separatedBy: "\"permissionDecision\":\"deny\"").count, 2, answer)
+        for part in ["2 comentarios", "app.txt, l", "notes.md, l", "> one", "> keep", "uno", "dos"] {
+            XCTAssertTrue(answer.contains(part), "\(part) missing in \(answer)")
+        }
+        waitForTerminals(1)
+    }
+
+    /// C7: past the deadline the review stays open; approving later is typed into the agent's pane once it waits.
+    func testExpiredReviewDeliversWhenAgentWaits() throws {
+        try launchSmalti(review: true, ["-SmaltiApprovalTimeoutSeconds", "3"])
+        try makeRepository()
+        let out = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+        waitFor(out, toContain: "sigue abierta")
+
+        app.typeKey(.return, modifierFlags: [.command, .shift])
+        waitForTerminals(1)
+        let typed = outputFile.appendingPathExtension("typed")
+        let session = #"{"session_id":"8f2c1a90-4d3e-4b7a-9c11-2f6e5d4c3b2a","source":"startup"}"#
+        app.run(
+            #"printf '\#(session)' | "$SMALTI_CLI" event SessionStart; printf '\#(session)' | "$SMALTI_CLI" event Stop; cat > "\#(typed.path(percentEncoded: false))""#
+        )
+
+        waitFor(typed, toContain: "Revisión aprobada en Smalti")
+    }
+
+    /// C8: closing the agent's pane denies the held command and closes the review pane.
+    func testClosingAgentPaneDenies() throws {
+        try launchSmalti(review: true)
+        try makeRepository()
+        let out = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+
+        app.typeKey("1", modifierFlags: .command)
+        app.typeKey("w", modifierFlags: .command)
+
+        waitFor(out, toContain: "exit=0")
+        XCTAssertTrue(contents(out).contains("\"permissionDecision\":\"deny\""), contents(out))
+        waitForTerminals(0)
+    }
+
+    /// C11: in English the card and Neovim's review mode hold no Spanish.
+    func testEnglishReviewHasNoSpanish() throws {
+        try launchSmalti(review: true, language: "en")
+        try makeRepository()
+        _ = try guardCommand("git push origin feature/x")
+        waitForTerminals(2)
+        waitForReviewPane(showing: "Tab file")
+        expectReviewCard()
+
+        let texts = app.windows.allElementsBoundByIndex.map(\.debugDescription).flatMap(SpanishText.visibleTexts)
+        let spanish = texts.filter { SpanishText.looksSpanish($0) && !["Smalti", "Smalti Dev"].contains($0) }
+
+        XCTAssertEqual(Set(spanish).sorted(), [])
+        XCTAssertTrue(app.element("smalti.approvalCard").label.contains("Review before integrating"))
     }
 }
