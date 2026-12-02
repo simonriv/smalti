@@ -100,7 +100,8 @@ public final class ResolveSecrets {
             hasAgent: request.hasAgent, outcome: outcome)
     }
 
-    private static func code(of error: VaultError) -> String {
+    /// The stable code of an error, for the audit and the socket.
+    public nonisolated static func code(of error: VaultError) -> String {
         switch error {
         case .cancelled: "cancelled"
         case .screenLocked: "screenLocked"
