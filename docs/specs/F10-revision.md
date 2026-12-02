@@ -1,6 +1,6 @@
 # F10 · Revisión antes de integrar — Spec
 
-Estado: borrador · 2026-12-01 (brainstorming con Simón: punto de revisión antes de integrar, opcional; modo revisión propio de Smalti en Neovim) · Roadmap: `docs/ROADMAP.md#f10--revisión-con-neovim`
+Estado: aprobada · 2026-12-01 (brainstorming con Simón: punto de revisión antes de integrar, opcional; modo revisión propio de Smalti en Neovim. Simón aprobó las propuestas de Claude, los huecos de diseño y, para esta sesión, los merges, el release y el despliegue) · Roadmap: `docs/ROADMAP.md#f10--revisión-con-neovim`
 Diseño: no hay tablero. La tarjeta de la app sigue `ApprovalCardView` (F7.5) y los colores de Neovim salen de los tokens de `docs/design/README.md` (ver «Huecos de diseño»).
 
 ## Objetivo
@@ -200,7 +200,7 @@ commands = []            # prefijos extra, p. ej. ["vercel --prod", "fly deploy"
 | C11 | Textos y prompt en inglés y español; ningún literal fuera de los catálogos | `strings-catalog.test.sh`, `LocalizationTests` |
 | C12 | Mutación ≥ 80 % en los archivos de `SmaltiCore` que cambia la fase | `mutate.py --changed-since origin/develop` |
 
-## Huecos de diseño (a aprobar por Simón)
+## Huecos de diseño (aprobados por Simón, 2026-12-01)
 
 - **Tarjeta de revisión:** la misma `ApprovalCardView` de F7.5, con título «Revisión antes de integrar», el comando, «feature/x → develop · 4 archivos» y las teclas. No hay tablero para ella.
 - **Colores de nvim:** grupos de resaltado (diff añadido, borrado y cambiado, comentario, línea de ayuda, lista) generados desde los tokens del tema activo e inyectados en el manifiesto, para que la revisión se vea como Smalti. Un solo acento (el de los comentarios).

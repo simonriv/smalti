@@ -566,3 +566,11 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] Revisión intermedia 2 (2 importantes, 8 menores, corregidos) + regresión (`ApprovalTests` 19/19, idioma 2/2) + mutación 97,8 % (sobreviviente muerto y verificado a mano)
 #### Cierre
 - [x] Revisión final (6 menores, corregidos), mutación de cierre 100 %, checklist, capturas y PR
+
+## F10 · Revisión antes de integrar
+
+### Spec
+- [x] Aprobada (2026-12-01, `docs/specs/F10-revision.md`): opcional, la guardia retiene los comandos de integración, modo revisión propio en Neovim, comentarios por el `deny`
+
+### Plan
+- [ ] `docs/plans/F10-revision.md`
