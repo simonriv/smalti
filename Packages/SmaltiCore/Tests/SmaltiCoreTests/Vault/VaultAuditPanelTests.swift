@@ -90,4 +90,8 @@ struct VaultAuditPanelTests {
                 == "03:32:20  npm test -- refund  default/DATABASE_URL · default/STRIPE_KEY  api · 1 · persona · salida 0 · enmascarado 0 veces"
         )
     }
+
+    @Test func aTagIsNotAnErrorUnlessSaid() {
+        #expect(!VaultAuditTag("api · 1").isError)
+    }
 }

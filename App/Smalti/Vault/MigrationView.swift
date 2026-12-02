@@ -56,9 +56,8 @@ final class MigrationView: NSView, NSTextFieldDelegate {
         header.orientation = .vertical
         header.alignment = .leading
         header.spacing = tokens.headerGap
-        let padding = theme.approvalCard.padding
         header.edgeInsets = NSEdgeInsets(
-            top: tokens.headerTop, left: padding + 2, bottom: tokens.headerBottom, right: padding + 2)
+            top: tokens.headerTop, left: tokens.headerLeading, bottom: tokens.headerBottom, right: tokens.headerLeading)
         for stack in [rows, notes] {
             stack.orientation = .vertical
             stack.alignment = .leading
@@ -77,7 +76,7 @@ final class MigrationView: NSView, NSTextFieldDelegate {
         for view in [header, rows, notes, keys] {
             view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
         }
-        top.widthAnchor.constraint(equalTo: header.widthAnchor, constant: -2 * (padding + 2)).isActive = true
+        top.widthAnchor.constraint(equalTo: header.widthAnchor, constant: -2 * tokens.headerLeading).isActive = true
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: topAnchor), stack.bottomAnchor.constraint(equalTo: bottomAnchor),
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -142,7 +141,7 @@ final class MigrationView: NSView, NSTextFieldDelegate {
         let tokens = theme.vault.migration
         let box = NSTextField(labelWithString: isOn ? "✓" : "")  // strings-catalog: keep
         box.alignment = .center
-        box.font = theme.interfaceFont(size: tokens.checkbox - 4, weight: 700)
+        box.font = theme.interfaceFont(size: tokens.checkMarkSize, weight: tokens.checkMarkWeight)
         box.textColor = theme.window.background.nsColor
         box.wantsLayer = true
         box.layer?.cornerRadius = tokens.checkboxRadius
@@ -172,12 +171,12 @@ final class MigrationView: NSView, NSTextFieldDelegate {
         text.font = theme.interfaceFont(size: tokens.subtitleSize)
         text.textColor = theme.text.primary.nsColor
         text.preferredMaxLayoutWidth =
-            tokens.width - 2 * (tokens.noteMargin + tokens.notePaddingHorizontal) - tokens.noteDot - 8
+            tokens.width - 2 * (tokens.noteMargin + tokens.notePaddingHorizontal) - tokens.noteDot - tokens.noteGap
         let stack = NSStackView(views: [dot, text])
         stack.alignment = .top
-        stack.spacing = 8
+        stack.spacing = tokens.noteGap
         stack.edgeInsets = NSEdgeInsets(
-            top: tokens.notePaddingVertical + 2, left: tokens.notePaddingHorizontal, bottom: tokens.notePaddingVertical,
+            top: tokens.notePaddingVertical, left: tokens.notePaddingHorizontal, bottom: tokens.notePaddingVertical,
             right: tokens.notePaddingHorizontal)
         stack.wantsLayer = true
         stack.layer?.cornerRadius = tokens.noteRadius
@@ -213,7 +212,8 @@ final class MigrationView: NSView, NSTextFieldDelegate {
         let box = TimelineParts.searchBox(input, theme: theme)
         let row = NSStackView(views: [box])
         row.edgeInsets = NSEdgeInsets(
-            top: 4, left: theme.vault.migration.rowLeading, bottom: 4, right: theme.vault.migration.rowTrailing)
+            top: theme.vault.migration.fieldPaddingVertical, left: theme.vault.migration.rowLeading,
+            bottom: theme.vault.migration.fieldPaddingVertical, right: theme.vault.migration.rowTrailing)
         rows.addArrangedSubview(row)
         row.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true
         field = input
@@ -234,6 +234,7 @@ final class MigrationView: NSView, NSTextFieldDelegate {
 
     override func keyDown(with event: NSEvent) {
         guard let key = VaultPanelView.key(for: event) else { return super.keyDown(with: event) }
-        onKey?(key)
+        // The ↵ that opened the card from ⌘K, held, must not migrate it unseen (review 2, I4).
+        if key.accepts(isRepeat: event.isARepeat) { onKey?(key) }
     }
 }

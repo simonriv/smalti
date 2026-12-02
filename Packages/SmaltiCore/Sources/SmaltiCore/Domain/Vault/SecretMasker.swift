@@ -7,7 +7,7 @@ public protocol SecretFingerprints: Sendable {
 /// (spec F11). It keeps no value: per length, a 64-bit rolling hash to find candidates and a keyed fingerprint to
 /// confirm them. Each value counts with its `SecretVariants`; matches go leftmost first, the longest at a start.
 public struct SecretMasker: Sendable {
-    private struct Candidate: Sendable {
+    private struct Candidate: Sendable, Equatable {
         let fingerprint: [UInt8]
         let replacement: [UInt8]
     }
@@ -44,6 +44,28 @@ public struct SecretMasker: Sendable {
     }
 
     public var isEmpty: Bool { candidates.isEmpty }
+
+    /// How many fingerprints it holds (each value counts once per variant).
+    public var patternCount: Int { candidates.values.reduce(0) { $0 + $1.values.reduce(0) { $0 + $1.count } } }
+
+    /// This masker and `other`'s patterns, each once (review 2, M7): a value changed or deleted in this run of the
+    /// app is still masked. `other`'s fingerprints are kept; both come from the same key while the app runs.
+    public func merging(_ other: SecretMasker) -> SecretMasker {
+        var table = candidates
+        for (length, byHash) in other.candidates {
+            for (hash, found) in byHash {
+                var kept = table[length, default: [:]][hash, default: []]
+                for candidate in found where !kept.contains(candidate) { kept.append(candidate) }
+                table[length, default: [:]][hash] = kept
+            }
+        }
+        return SecretMasker(candidates: table, fingerprints: other.fingerprints ?? fingerprints)
+    }
+
+    private init(candidates: [Int: [UInt64: [Candidate]]], fingerprints: (any SecretFingerprints)?) {
+        self.candidates = candidates
+        self.fingerprints = fingerprints
+    }
 
     public func masked(_ text: String) -> String {
         guard let fingerprints, !candidates.isEmpty else { return text }

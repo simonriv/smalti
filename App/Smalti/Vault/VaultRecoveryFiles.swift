@@ -9,7 +9,7 @@ final class VaultRecoveryFiles {
     private static let exportDirectoryKey = "SmaltiExportDirectory"
     private static let importFileKey = "SmaltiImportFile"
     static let fileExtension = "smaltivault"
-    private static let ownerOnly: Int16 = 0o600
+    private static let ownerOnly: mode_t = 0o600
 
     func save(_ bytes: [UInt8], from window: NSWindow, done: @escaping (Result<String, VaultError>) -> Void) {
         let name = "Smalti-recovery." + Self.fileExtension  // strings-catalog: keep
@@ -49,13 +49,23 @@ final class VaultRecoveryFiles {
 
     private func write(_ bytes: [UInt8], to file: URL) -> Result<String, VaultError> {
         let path = file.path(percentEncoded: false)
-        do {
-            try Data(bytes).write(to: file, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: Self.ownerOnly], ofItemAtPath: path)
-            return .success(path)
-        } catch {
-            return .failure(.unreadable(operation: "write \(path)", cause: error.localizedDescription))
+        // Review 2 (M11): created 0600 from the start (never the umask's 0644 for a moment), then renamed over.
+        let temporary = file.deletingLastPathComponent().appending(path: ".\(file.lastPathComponent).\(UUID()).tmp")
+        let descriptor = open(temporary.path(percentEncoded: false), O_WRONLY | O_CREAT | O_EXCL, Self.ownerOnly)
+        guard descriptor >= 0 else { return .failure(Self.failure(path, errno)) }
+        let written = bytes.withUnsafeBytes { Darwin.write(descriptor, $0.baseAddress, $0.count) }
+        let synced = fsync(descriptor)
+        close(descriptor)
+        guard written == bytes.count, synced == 0, rename(temporary.path(percentEncoded: false), path) == 0 else {
+            let code = errno
+            unlink(temporary.path(percentEncoded: false))
+            return .failure(Self.failure(path, code))
         }
+        return .success(path)
+    }
+
+    private static func failure(_ path: String, _ code: Int32) -> VaultError {
+        .unreadable(operation: "write \(path)", cause: String(cString: strerror(code)))
     }
 
     private static func testValue(_ key: String) -> String? {

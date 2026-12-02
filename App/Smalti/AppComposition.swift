@@ -1037,6 +1037,8 @@ final class AppComposition {
             : settings.stateDirectory.appending(path: "observatory/index.json")
         let transcripts = ClaudeTranscripts(claudeHome: settings.claudeHome, indexFile: indexFile, now: { .now })
         self.transcripts = transcripts
+        // F11 (review 2): the index on disk keeps tool summaries masked too, not only the screen.
+        Task { [secretMasker] in await transcripts.masking { secretMasker.masked($0) } }
         let sources = ObservatorySources(
             transcripts: MaskedTranscripts(transcripts, mask: { [secretMasker] in secretMasker.masked($0) }),
             live: ClaudeSessionRegistry(claudeHome: settings.claudeHome),
@@ -1292,7 +1294,8 @@ final class AppComposition {
             missing: { [weak self, weak coordinator] in
                 guard let self, let coordinator else { return [] }
                 return missingProjects(coordinator.projectCounts)
-            }, recoveryFiles: VaultRecoveryFiles(), migrate: migrate)
+            }, recoveryFiles: VaultRecoveryFiles(), migrate: migrate,
+            unlockMinutes: { [weak self] in (self?.controller?.config.vault ?? initialSettings).unlockMinutes })
         if settings.isScreenLockedAtLaunch { session.screenLocked(true) }
         vaultSleep = VaultLockObserver { [weak coordinator] in coordinator?.close() }
         seedVault(session, settings: settings)

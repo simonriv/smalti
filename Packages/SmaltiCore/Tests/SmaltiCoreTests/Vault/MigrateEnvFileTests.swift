@@ -135,6 +135,21 @@ struct MigrateEnvFileTests {
         #expect(files.files[path] == Array(original.utf8))
     }
 
+    /// Review 2 (I3): a line added while Touch ID was up is not lost: the file is checked again before it is written.
+    @Test func fileChangedWhileTheVaultIsWrittenIsLeftAlone() async throws {
+        files.files[path] = Array(original.utf8)
+        let migrate = subject()
+        let preview = try await migrate.preview(file: path, project: project)
+        let changed = Array((original + "NEW=added-meanwhile\n").utf8)
+        store.whileWriting = { [files, path] in files.files[path] = changed }
+
+        await #expect(throws: VaultError.fileChanged(path)) {
+            try await migrate.run(preview, excluding: [], environment: nil, reason: "r")
+        }
+
+        #expect(files.files[path] == changed)
+    }
+
     @Test func fileChangedSincePreviewIsRefused() async throws {
         files.files[path] = Array(original.utf8)
         let migrate = subject()

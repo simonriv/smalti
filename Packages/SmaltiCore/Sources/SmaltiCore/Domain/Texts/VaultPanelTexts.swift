@@ -22,7 +22,10 @@ public struct VaultPanelTexts: Sendable, Equatable {
     public let emptyTitle: TextTemplate
     public let emptyBody: String
     public let lockedTitle: String
-    public let lockedBody: String
+    public let lockedBody: TextTemplate
+    /// `{closes}` of `lockedBody`: after `unlock_minutes`, or right after each use when it is 0.
+    public let closesAfter: TextTemplate
+    public let closesAtOnce: String
     /// Keys: (key, label) as the footer shows them.
     public let secretKeys: [VaultKeyHint]
     public let emptyKeys: [VaultKeyHint]
@@ -64,9 +67,10 @@ public struct VaultPanelTexts: Sendable, Equatable {
             "Migra un .env: los valores pasan al baúl y el archivo se queda con referencias smalti://…. Después, "
             + "smalti run -- npm test los inyecta solo a ese proceso y los enmascara en su salida.",
         lockedTitle: "El baúl está cerrado",
-        lockedBody:
+        lockedBody: TextTemplate(
             "Los nombres y los valores están cifrados con una llave de la Secure Enclave de este Mac. Se abre con "
-            + "Touch ID (o la contraseña del Mac) y se cierra a los 10 min, al bloquear la pantalla o al dormir el Mac.",
+                + "Touch ID (o la contraseña del Mac) y {closes}, al bloquear la pantalla o al dormir el Mac."),
+        closesAfter: "se cierra a los {minutes} min", closesAtOnce: "no queda abierto",
         secretKeys: [
             .init("↵", "cambiar"), .init("espacio", "revelar"), .init("⌘C", "copiar"), .init("⌘⌫", "borrar"),
             .init("⇥", "auditoría"), .init("esc", "cerrar"),
@@ -92,9 +96,10 @@ public struct VaultPanelTexts: Sendable, Equatable {
             "Migrate a .env: the values move to the vault and the file keeps smalti://… references. Then "
             + "smalti run -- npm test injects them into that process only and masks them in its output.",
         lockedTitle: "The vault is closed",
-        lockedBody:
+        lockedBody: TextTemplate(
             "Names and values are encrypted with a key in this Mac’s Secure Enclave. It opens with Touch ID (or the "
-            + "Mac’s password) and closes after 10 min, when the screen locks or when the Mac sleeps.",
+                + "Mac’s password) and {closes}, when the screen locks or when the Mac sleeps."),
+        closesAfter: "closes after {minutes} min", closesAtOnce: "does not stay open",
         secretKeys: [
             .init("↵", "change"), .init("space", "reveal"), .init("⌘C", "copy"), .init("⌘⌫", "delete"),
             .init("⇥", "audit"), .init("esc", "close"),

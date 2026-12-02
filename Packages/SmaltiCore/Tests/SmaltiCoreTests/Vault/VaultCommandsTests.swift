@@ -54,8 +54,20 @@ struct VaultCommandsTests {
 
         #expect(reassign?.title == "Reasignar a acme…")
         #expect(reassign?.subtitle == "/Users/s/old/shop")
+        #expect(reassign?.isCurrent == false)
         #expect(CommandID.vaultReassign(gone).reassignedVaultProject == gone)
         #expect(CommandID.vaultToggle.reassignedVaultProject == nil)
+    }
+
+    /// A migratable file is offered, not marked current.
+    @Test func migrateCommandIsNotCurrent() throws {
+        let state = VaultCatalogState(
+            isOpen: true, current: "acme",
+            files: [MigratableEnvFile(path: "/tmp/acme/.env", variables: 2, environment: "default")])
+
+        let migrate = try commands(state).first { $0.id == .vaultMigrate("/tmp/acme/.env") }
+
+        #expect(migrate?.isCurrent == false)
     }
 
     @Test func withoutACurrentProjectNothingToReassign() throws {

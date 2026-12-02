@@ -12,6 +12,8 @@ public struct VaultPanelInput: Sendable {
     public var revealed: RevealedSecret?
     /// The `.env*` files of the checkout, for the empty view.
     public var files: [MigratableEnvFile] = []
+    /// `[vault] unlock_minutes`, for the locked view's text.
+    public var unlockMinutes = VaultSettings.standard.unlockMinutes
     public var now: Date
 
     public init(
@@ -56,16 +58,29 @@ public struct MissingVaultProject: Equatable, Sendable {
 }
 
 /// A value shown for a while after Touch ID.
-public struct RevealedSecret: Equatable, Sendable {
+/// One secret of one project: a reveal belongs to it, never to a row of the same name elsewhere (review 2, M6).
+public struct VaultSecretID: Equatable, Sendable {
+    public let project: ProjectKey
     public let reference: SecretReference
+
+    public init(_ project: ProjectKey, _ reference: SecretReference) {
+        self.project = project
+        self.reference = reference
+    }
+}
+
+public struct RevealedSecret: Equatable, Sendable {
+    public let secret: VaultSecretID
     public let value: String
     public let until: Date
 
-    public init(reference: SecretReference, value: String, until: Date) {
-        self.reference = reference
+    public init(secret: VaultSecretID, value: String, until: Date) {
+        self.secret = secret
         self.value = value
         self.until = until
     }
+
+    public var reference: SecretReference { secret.reference }
 }
 
 public struct VaultPanelScreen: Equatable, Sendable {
@@ -128,7 +143,7 @@ public enum VaultPanel {
         guard input.isOpen else {
             return VaultPanelScreen(
                 name: name, status: texts.closed, isOpen: false, subtitle: scope,
-                body: .locked(title: texts.lockedTitle, text: texts.lockedBody), keys: texts.lockedKeys)
+                body: .locked(title: texts.lockedTitle, text: lockedBody(input, texts: texts)), keys: texts.lockedKeys)
         }
         let status = input.expiresAt.map { texts.openFor(["minutes": String(minutesLeft(until: $0, now: input.now))]) }
         let header = (name: name, status: status ?? texts.open)
@@ -147,6 +162,12 @@ public enum VaultPanel {
             subtitle: scope + " · " + texts.secrets(input.secrets.count),
             body: .rows(rows(input, texts: texts) + missingRows(input, name: name, texts: texts)),
             keys: texts.secretKeys)
+    }
+
+    private static func lockedBody(_ input: VaultPanelInput, texts: VaultPanelTexts) -> String {
+        let closes =
+            input.unlockMinutes > 0 ? texts.closesAfter(["minutes": String(input.unlockMinutes)]) : texts.closesAtOnce
+        return texts.lockedBody(["closes": closes])
     }
 
     private static func fileRow(_ file: MigratableEnvFile, texts: VaultFileTexts) -> VaultPanelRow {
@@ -182,7 +203,9 @@ public enum VaultPanel {
         row.changed = texts.changed(["when": ago(summary.changedAt, input.now, texts)])
         row.used = summary.lastUsedAt.map { texts.used(["when": ago($0, input.now, texts)]) } ?? texts.neverUsed
         row.warning = summary.isMaskable ? nil : texts.tooShort
-        if let revealed = input.revealed, revealed.reference == summary.reference, revealed.until > input.now {
+        if let revealed = input.revealed, revealed.secret == VaultSecretID(input.project, summary.reference),
+            revealed.until > input.now
+        {
             row.value = revealed.value
             row.isRevealed = true
             let seconds = Int(revealed.until.timeIntervalSince(input.now).rounded(.up))
@@ -205,5 +228,15 @@ public enum VaultPanel {
 
     private static func ago(_ date: Date, _ now: Date, _ texts: VaultPanelTexts) -> String {
         ObservatoryFormat.ago(now.timeIntervalSince(date), texts: texts.time)
+    }
+}
+
+/// The vault panel's and the migration card's keys. A held key repeats only the arrows (review 2, I4): ↵ migrating
+/// a card nobody saw, a second ⌘⌫ deleting without a real confirmation, space asking Touch ID again and again.
+public enum VaultPanelKey: CaseIterable, Equatable, Sendable {
+    case up, down, open, space, copy, delete, tab, close
+
+    public func accepts(isRepeat: Bool) -> Bool {
+        !isRepeat || self == .up || self == .down
     }
 }

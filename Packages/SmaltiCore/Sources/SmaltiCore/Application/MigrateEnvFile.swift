@@ -98,6 +98,8 @@ public final class MigrateEnvFile {
                 vault.set(Array(value.utf8), for: reference, in: preview.project, at: date)
             }
         }
+        // Touch ID may have been up for a while: a line added meanwhile would be lost by the rewrite (review 2, I3).
+        guard try files.read(preview.path) == preview.bytes else { throw .fileChanged(preview.path) }
         try files.write(plan.rewritten, to: preview.path)
         let written = try files.read(preview.path)
         guard written == plan.rewritten, plan.leftovers(in: written).isEmpty else {

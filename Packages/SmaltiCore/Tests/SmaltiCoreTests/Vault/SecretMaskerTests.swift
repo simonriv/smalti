@@ -18,6 +18,20 @@ struct SecretMaskerTests {
         #expect(SecretMasker.empty.masked("anything s3cr3t-value") == "anything s3cr3t-value")
     }
 
+    /// Review 2 (M7): a value changed or deleted in this run is still masked; the masker only grows until the app
+    /// quits, and reading the same vault twice adds nothing.
+    @Test func mergingKeepsEarlierValuesAndDoesNotDuplicate() {
+        let before = masker([("old-value-123", "smalti://default/K")])
+        let after = masker([("new-value-456", "smalti://default/K")])
+
+        let merged = before.merging(after).merging(after)
+
+        #expect(merged.masked("old-value-123 new-value-456") == "smalti://default/K smalti://default/K")
+        #expect(before.patternCount > 0)
+        #expect(merged.patternCount == before.patternCount + after.patternCount)
+        #expect(SecretMasker.empty.merging(after).masked("new-value-456") == "smalti://default/K")
+    }
+
     @Test func replacesTheValue() {
         #expect(masker([("s3cr3t-value", "smalti://prod/K")]).masked("x s3cr3t-value y") == "x smalti://prod/K y")
     }

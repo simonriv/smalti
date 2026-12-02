@@ -53,6 +53,8 @@ final class MigrationController {
 
     /// Reads the file and shows its card; a file that cannot be migrated says why in the status bar.
     func start(_ path: String, theme: Theme) {
+        // Review 2 (M8): a migration in flight finishes first; its end would close a second card.
+        guard !isRunning else { return }
         dismiss()
         guard let target = actions.target() else { return }
         self.theme = theme

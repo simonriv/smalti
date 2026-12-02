@@ -51,10 +51,34 @@ struct VaultPanelTests {
         let screen = VaultPanel.screen(input(isOpen: false), texts: .spanish)
 
         #expect(screen.status == "Cerrado")
+        #expect(!screen.isOpen)
         #expect(screen.subtitle == "~/dev/acme · repo principal y sus worktrees")
         guard case .locked(let title, _) = screen.body else { Issue.record("not locked"); return }
         #expect(title == "El baúl está cerrado")
         #expect(screen.keys.map(\.label) == ["abrir con Touch ID", "cerrar"])
+    }
+
+    /// Review 2 (M10): the locked view says the configured time, and 0 (never stays open) says so.
+    @Test(arguments: [(30, "se cierra a los 30 min,"), (0, "no queda abierto,")])
+    func lockedViewSaysTheConfiguredTime(minutes: Int, says: String) {
+        var closed = input(isOpen: false)
+        closed.unlockMinutes = minutes
+
+        guard case .locked(_, let text) = VaultPanel.screen(closed, texts: .spanish).body else {
+            Issue.record("not locked")
+            return
+        }
+        #expect(text.contains(says), "\(text)")
+        #expect(VaultPanelTexts.english.lockedBody(["closes": "x"]).contains("x,"))
+    }
+
+    /// The header's lock icon: open for the empty view and for the list.
+    @Test func openScreensSayOpen() {
+        let empty = VaultPanel.screen(input(), texts: .spanish)
+        let listed = VaultPanel.screen(input([summary("smalti://default/A", changedDaysAgo: 1)]), texts: .spanish)
+
+        #expect(empty.isOpen)
+        #expect(listed.isOpen)
     }
 
     @Test func noSecretsIsTheEmptyViewWithAnAddRow() {
@@ -101,7 +125,8 @@ struct VaultPanelTests {
     @Test func aRevealedSecretShowsItsValueAndItsCountdown() {
         var revealed = input([summary("smalti://default/A", changedDaysAgo: 1)])
         revealed.revealed = RevealedSecret(
-            reference: SecretReference(parsing: "smalti://default/A")!, value: "postgres://h", until: now + 7.2)
+            secret: .init(project, SecretReference(parsing: "smalti://default/A")!), value: "postgres://h",
+            until: now + 7.2)
 
         let row = secretRows(VaultPanel.screen(revealed, texts: .spanish)).first
 
@@ -110,10 +135,20 @@ struct VaultPanelTests {
         #expect(row?.hides == "se oculta en 8 s")
     }
 
+    /// Review 2 (M6): a value revealed in one project never shows in another project's row of the same name.
+    @Test func aRevealFromAnotherProjectIsHidden() {
+        var revealed = input([summary("smalti://default/A", changedDaysAgo: 1)])
+        revealed.revealed = RevealedSecret(
+            secret: .init(ProjectKey(path: "/elsewhere"), SecretReference(parsing: "smalti://default/A")!),
+            value: "postgres://h", until: now + 7)
+
+        #expect(secretRows(VaultPanel.screen(revealed, texts: .spanish)).first?.isRevealed == false)
+    }
+
     @Test func anExpiredRevealIsHidden() {
         var revealed = input([summary("smalti://default/A", changedDaysAgo: 1)])
         revealed.revealed = RevealedSecret(
-            reference: SecretReference(parsing: "smalti://default/A")!, value: "postgres://h", until: now)
+            secret: .init(project, SecretReference(parsing: "smalti://default/A")!), value: "postgres://h", until: now)
 
         #expect(secretRows(VaultPanel.screen(revealed, texts: .spanish)).first?.isRevealed == false)
     }
@@ -190,5 +225,15 @@ struct VaultPanelMessagesTests {
 
     @Test func englishMessage() {
         #expect(VaultPanelTexts.english.message(for: .cancelled) == "Touch ID was cancelled.")
+    }
+}
+
+/// Review 2 (I4): a held key repeats only the arrows; ↵, space, ⌘⌫, ⌘C, ⇥ and esc act once per press.
+@Suite("Vault panel keys")
+struct VaultPanelKeyTests {
+    @Test(arguments: VaultPanelKey.allCases)
+    func onlyTheArrowsRepeat(key: VaultPanelKey) {
+        #expect(key.accepts(isRepeat: false))
+        #expect(key.accepts(isRepeat: true) == (key == .up || key == .down))
     }
 }

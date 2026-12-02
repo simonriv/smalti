@@ -63,6 +63,11 @@ public struct VaultMigrationTokens: Equatable, Sendable {
     public let checkboxRadius = 3.0
     public let checkboxBorder = 1.5
     public let headerTop = 12.0
+    public let headerLeading = 14.0
+    public let checkMarkSize = 9.0
+    public let checkMarkWeight = 700
+    public let noteGap = 8.0
+    public let fieldPaddingVertical = 4.0
     public let headerBottom = 8.0
     public let headerGap = 3.0
     public let titleSize = 13.0

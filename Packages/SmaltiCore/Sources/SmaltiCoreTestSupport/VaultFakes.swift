@@ -82,6 +82,8 @@ public final class InMemoryVaultStore: VaultStore {
     private var key: [UInt8]?
     public var writeCount = 0
     public var failNextWrite = false
+    /// Runs as the vault is written: something else happening while Touch ID was up.
+    public var whileWriting: () -> Void = {}
 
     public init() {}
 
@@ -97,6 +99,7 @@ public final class InMemoryVaultStore: VaultStore {
             failNextWrite = false
             throw .unreadable(operation: "write vault", cause: "injected")
         }
+        whileWriting()
         self.vault = vault
         self.wrapped = wrappedKey
         self.key = key

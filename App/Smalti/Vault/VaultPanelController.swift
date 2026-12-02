@@ -23,6 +23,8 @@ final class VaultPanelController {
         let missing: () -> [MissingVaultProject]
         let recoveryFiles: VaultRecoveryFiles
         let migrate: MigrateEnvFile
+        /// `[vault] unlock_minutes`, for the locked view's text.
+        let unlockMinutes: () -> Int
     }
 
     struct Actions {
@@ -214,6 +216,7 @@ final class VaultPanelController {
         input.missing = missing
         input.revealed = revealed
         input.files = files
+        input.unlockMinutes = dependencies.unlockMinutes()
         return input
     }
 
@@ -399,7 +402,8 @@ final class VaultPanelController {
                     row.reference, in: target.project,
                     reason: texts.vault.reasonReveal(["name": row.reference.name.raw]))
                 let seconds = Double(theme.vault.revealSeconds)
-                revealed = RevealedSecret(reference: row.reference, value: value, until: Date() + seconds)
+                revealed = RevealedSecret(
+                    secret: VaultSecretID(target.project, row.reference), value: value, until: Date() + seconds)
                 countDown()
             } catch {
                 show(texts.message(for: error), isFailure: true)
@@ -472,17 +476,39 @@ final class VaultPanelController {
 }
 
 /// The clipboard holds a copied value only for a while: after `seconds` it is cleared, unless something else was
-/// copied in between (its change count moved).
+/// copied in between (its change count moved). Review 2 (I5): it stays on this Mac (no Universal Clipboard), is
+/// marked concealed and transient so clipboard managers skip it (nspasteboard.org), and is cleared on quit too.
 @MainActor
 enum Clipboard {
+    private static let markers = [
+        NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),  // strings-catalog: keep
+        NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),  // strings-catalog: keep
+    ]
+    /// The change count of the value still waiting to be cleared.
+    private static var pending: Int?
+
     static func copyForAWhile(_ text: String, seconds: Int) {
         let board = NSPasteboard.general
-        board.clearContents()
+        board.prepareForNewContents(with: .currentHostOnly)
+        board.declareTypes([.string] + markers, owner: nil)
         board.setString(text, forType: .string)
+        for marker in markers { board.setData(Data(), forType: marker) }
         let written = board.changeCount
+        pending = written
         Task {
             try? await Task.sleep(for: .seconds(seconds))
-            if board.changeCount == written { board.clearContents() }
+            clear(ifStill: written)
         }
+    }
+
+    /// The app is quitting: a value still on the clipboard leaves with it.
+    static func clearOnQuit() {
+        if let pending { clear(ifStill: pending) }
+    }
+
+    private static func clear(ifStill written: Int) {
+        let board = NSPasteboard.general
+        if board.changeCount == written { board.clearContents() }
+        if pending == written { pending = nil }
     }
 }

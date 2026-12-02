@@ -6,9 +6,7 @@ import SmaltiCore
 /// One field appears in place when a value, a name or a passphrase is typed; it is the only way text gets in.
 @MainActor
 final class VaultPanelView: NSView, NSTextFieldDelegate {
-    enum Key: Equatable {
-        case up, down, open, space, copy, delete, tab, close
-    }
+    typealias Key = VaultPanelKey
 
     /// What the in-place field asks for.
     struct Field: Equatable {
@@ -296,7 +294,7 @@ final class VaultPanelView: NSView, NSTextFieldDelegate {
 
     override func keyDown(with event: NSEvent) {
         guard let key = Self.key(for: event) else { return super.keyDown(with: event) }
-        onKey?(key)
+        if key.accepts(isRepeat: event.isARepeat) { onKey?(key) }
     }
 
     /// ⌘C and ⌘⌫ while the panel has the keyboard: the terminal's ⌘C passes through while the panel is open.
@@ -305,11 +303,12 @@ final class VaultPanelView: NSView, NSTextFieldDelegate {
             let responder = window?.firstResponder as? NSView, responder === self
         else { return super.performKeyEquivalent(with: event) }
         if event.charactersIgnoringModifiers?.lowercased() == "c" {
-            onKey?(.copy)
+            if !event.isARepeat { onKey?(.copy) }
             return true
         }
         if event.specialKey == .backspace || event.specialKey == .delete {
-            onKey?(.delete)
+            // A held ⌘⌫ must not confirm its own delete (review 2, I4).
+            if !event.isARepeat { onKey?(.delete) }
             return true
         }
         return super.performKeyEquivalent(with: event)

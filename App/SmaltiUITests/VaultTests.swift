@@ -10,9 +10,12 @@ final class VaultTests: SmaltiUITestCase {
     private static let value = "tok-0123456789"
     private var project: URL!  // Created per test in `launchSmalti`.
 
-    private func launchSmalti(_ extra: [String] = [], seed more: [String: [String: [String: String]]] = [:]) throws {
+    private func launchSmalti(
+        _ extra: [String] = [], seed more: [String: [String: [String: String]]] = [:], config: String? = nil
+    ) throws {
         // The integrated shell reports its folder (OSC 7): the panel follows the pane into the project.
         let fresh = XCUIApplication.isolatedSmaltiWithIntegration()
+        if let config { fresh.writeConfig(config) }
         let folder = fresh.configFile.deletingLastPathComponent()
         project = folder.appending(path: "project ñ")
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
@@ -227,6 +230,10 @@ final class VaultTests: SmaltiUITestCase {
 
         waitForNotice("Copiado · se borra en 30 s")
         XCTAssertEqual(NSPasteboard.general.string(forType: .string), Self.value)
+        // Review 2 (I5): clipboard managers skip it (nspasteboard.org).
+        let types = NSPasteboard.general.types ?? []
+        XCTAssertTrue(types.contains(.init("org.nspasteboard.ConcealedType")), "\(types)")
+        XCTAssertTrue(types.contains(.init("org.nspasteboard.TransientType")), "\(types)")
         let cleared = XCTNSPredicateExpectation(
             predicate: NSPredicate { _, _ in NSPasteboard.general.string(forType: .string) == nil }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [cleared], timeout: 35), .completed)
@@ -234,19 +241,31 @@ final class VaultTests: SmaltiUITestCase {
 
     // MARK: - Migration (T13)
 
-    /// Six values of different shapes; the 4-byte PIN is stored but cannot be masked.
+    /// C1's six shapes: a Postgres URL with a password, a token, JSON on one line, a value with quotes and `#`, a
+    /// quoted multi-line value and a short one (4 bytes: stored, but it cannot be masked).
     private static let migrated = [
         "DATABASE_URL": "postgres://app:s3cr3t-pass@db.internal:5432/app",
         "STRIPE_SECRET_KEY": "sk_test_51HxYzAbCdEfGhIjKl",
-        "SESSION_SECRET": "a0b1c2d3e4f5a6b7c8d9e0f1",
-        "GOOGLE_SERVICE_ACCOUNT": "svc-account-9f8e7d6c5b4a",
-        "WEBHOOK_TOKEN": "whk_Zx81Lp03Qa77",
+        "GOOGLE_SERVICE_ACCOUNT": #"{"type":"service_account","private_key_id":"9f8e7d6c5b4a"}"#,
+        "SESSION_SECRET": #"pa"ss#word-0123"#,
+        "TLS_KEY": "-----BEGIN KEY-----\nMIIBkeyline0123456789\n-----END KEY-----",
         "PIN": "4821",
     ]
 
     private func writeEnvToMigrate() throws {
-        let lines = Self.migrated.sorted { $0.key < $1.key }.map { "\($0.key)=\"\($0.value)\"" }
-        let text = (["# acme"] + lines + ["POOL_URL=\"${DATABASE_URL}?pool=5\"", ""]).joined(separator: "\n")
+        let text = #"""
+            # acme
+            DATABASE_URL="postgres://app:s3cr3t-pass@db.internal:5432/app"
+            STRIPE_SECRET_KEY=sk_test_51HxYzAbCdEfGhIjKl
+            GOOGLE_SERVICE_ACCOUNT='{"type":"service_account","private_key_id":"9f8e7d6c5b4a"}'
+            SESSION_SECRET="pa\"ss#word-0123" # quotes and a hash
+            TLS_KEY="-----BEGIN KEY-----
+            MIIBkeyline0123456789
+            -----END KEY-----"
+            PIN=4821
+            POOL_URL="${DATABASE_URL}?pool=5"
+
+            """#
         try Data(text.utf8).write(to: project.appending(path: ".env"))
     }
 
@@ -283,13 +302,19 @@ final class VaultTests: SmaltiUITestCase {
             FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL } ?? []
         return files.compactMap { file in
-            guard let data = try? Data(contentsOf: file) else { return nil }
+            guard var data = try? Data(contentsOf: file) else { return nil }
+            // The saved scrollback is LZFSE: search what it holds, not its compressed bytes.
+            if file.pathExtension == "lzfse", let plain = try? (data as NSData).decompressed(using: .lzfse) {
+                data = plain as Data
+            }
             return needles.contains { data.range(of: $0) != nil } ? file.lastPathComponent : nil
         }
     }
 
+    /// C1: after migrating, no value is in the project, the vault root, Smalti's state (audit, saved scrollback) or
+    /// the exported logs: the whole temporary folder is searched for each value and its encodings.
     func testMigrateLeavesNoValueOnDisk() throws {
-        try launchSmalti()
+        let downloads = try launchSmaltiExportingLogs()
         try writeEnvToMigrate()
         openMigration()
         XCTAssertTrue(app.element("smalti.vault.migration.note").exists, "PIN is too short")
@@ -299,14 +324,40 @@ final class VaultTests: SmaltiUITestCase {
         waitForStatus(containing: "6 secretos de .env están en el baúl")
         let env = contents(project.appending(path: ".env"))
         XCTAssertTrue(env.contains("DATABASE_URL=smalti://default/DATABASE_URL\n"), env)
+        XCTAssertTrue(env.contains("TLS_KEY=smalti://default/TLS_KEY\n"), env)
         XCTAssertTrue(env.contains("POOL_URL=\"${DATABASE_URL}?pool=5\""), env)
         XCTAssertTrue(env.contains("PIN=smalti://default/PIN\n"), env)
-        // The app's whole temporary state: the project, the vault root, the config and Smalti's state.
-        XCTAssertEqual(leaks(in: app.configFile.deletingLastPathComponent()), [])
+        // The value's SHA-256, so the typed command (kept by zsh's and Smalti's history) does not hold it.
         let checked = run(
-            #"sh -c 'test "$STRIPE_SECRET_KEY" = sk_test_51HxYzAbCdEfGhIjKl && echo moved'"#, name: "moved")
+            #"sh -c 'test "$(printf %s "$STRIPE_SECRET_KEY" | shasum -a 256 | cut -c1-64)" = fabf14cf5919c4b9282b66db4faa7891e7f64858439c8752421688a0afd0bee1 && echo moved'"#,
+            name: "moved")
         waitFor(checked, toContain: "exit=0")
         XCTAssertTrue(contents(checked).contains("moved"), contents(checked))
+        app.menuBars.menuBarItems["Ayuda"].click()
+        app.menuBars.menuItems["Mostrar registros…"].click()
+        let exported = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                ((try? FileManager.default.contentsOfDirectory(atPath: downloads.path(percentEncoded: false))) ?? [])
+                    .contains { $0.hasSuffix(".log") }
+            }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [exported], timeout: 10), .completed)
+        app.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+
+        XCTAssertEqual(leaks(in: app.configFile.deletingLastPathComponent()), [])
+        XCTAssertEqual(leaks(in: downloads), [])
+    }
+
+    /// Logs go to a `downloads` folder inside the temporary one, and are not revealed in Finder.
+    private func launchSmaltiExportingLogs() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "smalti-c1-\(UUID().uuidString)")
+        let downloads = folder.appending(path: "downloads")
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        try launchSmalti([
+            "-SmaltiDownloadsPath", downloads.path(percentEncoded: false),
+            "-SmaltiOpenLog", folder.appending(path: "opened.log").path(percentEncoded: false),
+        ])
+        return downloads
     }
 
     func testMigrateWarnsGitHistory() throws {
@@ -381,5 +432,33 @@ final class VaultTests: SmaltiUITestCase {
         let saved = savedScrollback()
         XCTAssertTrue(saved.contains("printed-smalti://default/KEY"), saved)
         XCTAssertFalse(saved.contains(Self.value), "the value reached the saved scrollback")
+    }
+
+    // MARK: - Review 2
+
+    /// I5: quitting before the 30 s does not leave the value on the clipboard.
+    func testACopiedValueLeavesWithTheApp() throws {
+        try launchSmalti()
+        openPanel()
+        app.typeKey("c", modifierFlags: .command)
+        waitForNotice("Copiado · se borra en 30 s")
+
+        app.typeKey("q", modifierFlags: .command)
+
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 10))
+        XCTAssertNil(NSPasteboard.general.string(forType: .string))
+    }
+
+    /// I2: at its deadline the vault closes by itself and the panel shows it closed.
+    func testTheVaultClosesAtItsDeadline() throws {
+        try launchSmalti(config: "[vault]\nunlock_minutes = 1\n")
+        openPanel()
+        let status = app.element("smalti.vault.status")
+        XCTAssertEqual(status.value as? String, "Abierto · se cierra en 1 min")
+
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Cerrado"), object: status)
+
+        XCTAssertEqual(XCTWaiter().wait(for: [closed], timeout: 80), .completed, "\(status.value ?? "")")
+        XCTAssertTrue(app.element("smalti.vault.message.title").exists, "locked view")
     }
 }

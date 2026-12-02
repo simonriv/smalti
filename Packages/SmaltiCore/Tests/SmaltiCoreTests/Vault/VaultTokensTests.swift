@@ -21,6 +21,12 @@ struct VaultTokensTests {
         #expect(card.checkbox == 13)
         #expect(card.checkboxRadius == 3)
         #expect(card.noteRadius == 8)
+        // Review 2 (M9): the card's every measure is a token.
+        #expect(card.headerLeading == 14)
+        #expect(card.checkMarkSize == 9)
+        #expect(card.checkMarkWeight == 700)
+        #expect(card.noteGap == 8)
+        #expect(card.fieldPaddingVertical == 4)
         #expect(card.width == theme.approvalCard.maximumWidth)
         #expect(card.warningBorder == theme.agent.waiting.withAlpha(0.45))
         #expect(card.warningBackground == theme.agent.waiting.withAlpha(0.07))
