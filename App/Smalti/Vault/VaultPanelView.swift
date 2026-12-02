@@ -184,11 +184,24 @@ final class VaultPanelView: NSView, NSTextFieldDelegate {
             rows.enumerated().map { VaultRowView.view(for: $1, isSelected: $0 == selected, theme: theme) }
         case .audit(let rows):
             rows.enumerated().map { VaultRowView.audit($1, isSelected: $0 == selected, theme: theme) }
-        case .empty(let title, let text, let add):
-            [message(title, text, icon: nil), VaultRowView.view(for: add, isSelected: true, theme: theme)]
+        case .empty(let title, let text, let files, let add):
+            [message(title, text, icon: nil)] + filesCaption(files)
+                + (files + [add]).enumerated().map {
+                    VaultRowView.view(for: $1, isSelected: $0 == selected, theme: theme)
+                }
         case .locked(let title, let text):
             [message(title, text, icon: "lock")]
         }
+    }
+
+    /// «Archivos de acme» above the `.env*` files, when the checkout has any.
+    private func filesCaption(_ files: [VaultPanelRow]) -> [NSView] {
+        guard !files.isEmpty else { return [] }
+        return [
+            VaultRowView.view(
+                for: .otherProjects(VaultPanelTexts.current.files.filesOf(["name": name.stringValue])),
+                isSelected: false, theme: theme)
+        ]
     }
 
     private func add(_ view: NSView) {
@@ -304,7 +317,7 @@ final class VaultPanelView: NSView, NSTextFieldDelegate {
 
     private static let escapeKeyCode: UInt16 = 53
 
-    private static func key(for event: NSEvent) -> Key? {
+    static func key(for event: NSEvent) -> Key? {
         guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else { return nil }
         if event.keyCode == escapeKeyCode { return .close }
         switch event.specialKey {

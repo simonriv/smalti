@@ -10,6 +10,8 @@ final class VaultPanelController {
     struct Target: Equatable {
         let project: ProjectKey
         let displayPath: String
+        /// The checkout the pane is in, whose `.env*` files the empty view offers to migrate.
+        let checkout: String
     }
 
     struct Dependencies {
@@ -20,6 +22,7 @@ final class VaultPanelController {
         /// The vault's projects whose folder is gone, with their secret counts (read with the vault open).
         let missing: () -> [MissingVaultProject]
         let recoveryFiles: VaultRecoveryFiles
+        let migrate: MigrateEnvFile
     }
 
     struct Actions {
@@ -27,6 +30,8 @@ final class VaultPanelController {
         let didClose: () -> Void
         let area: () -> NSView?
         let toggleKeys: () -> String
+        /// ↵ on a file of the empty view: the migration card.
+        let migrate: (String) -> Void
     }
 
     private enum Tab { case secrets, audit }
@@ -49,6 +54,7 @@ final class VaultPanelController {
     private var target: Target?
     private var secrets: [SecretSummary] = []
     private var missing: [MissingVaultProject] = []
+    private var files: [MigratableEnvFile] = []
     private var revealed: RevealedSecret?
     private var editing: Editing?
     private var pendingDelete: (reference: SecretReference, until: Date)?
@@ -129,6 +135,7 @@ final class VaultPanelController {
         pendingDelete = nil
         secrets = []
         missing = []
+        files = []
         screen = nil
         if let trailing { TimelineMotion.fadeOut(view, trailing: trailing, theme: theme) }
         trailing = nil
@@ -175,9 +182,15 @@ final class VaultPanelController {
 
     // MARK: - Reading
 
+    /// A migration finished: the open panel shows the new secrets and the file's new state.
+    func refresh() {
+        if isOpen { reload() }
+    }
+
     private func reload() {
         target = actions.target()
         guard let target else { return }
+        files = dependencies.migrate.files(in: target.checkout)
         guard dependencies.session.isOpen else {
             secrets = []
             return paint()
@@ -200,6 +213,7 @@ final class VaultPanelController {
             expiresAt: dependencies.session.expiresAt, secrets: secrets, now: now)
         input.missing = missing
         input.revealed = revealed
+        input.files = files
         return input
     }
 
@@ -221,7 +235,7 @@ final class VaultPanelController {
         switch screen.body {
         case .rows(let rows): rows.indices.filter { rows[$0].isSelectable }
         case .audit(let rows): Array(rows.indices)
-        case .empty: [1]
+        case .empty(_, _, let files, let add): (files + [add]).indices.filter { (files + [add])[$0].isSelectable }
         case .locked: []
         }
     }
@@ -232,7 +246,9 @@ final class VaultPanelController {
         case .rows(let rows):
             let indexes = selectableRows(screen)
             return indexes.indices.contains(selection) ? rows[indexes[selection]] : nil
-        case .empty(_, _, let add): return add
+        case .empty(_, _, let files, let add):
+            let indexes = selectableRows(screen)
+            return indexes.indices.contains(selection) ? (files + [add])[indexes[selection]] : nil
         case .audit, .locked: return nil
         }
     }
@@ -281,6 +297,7 @@ final class VaultPanelController {
         switch chosen {
         case .secret(let row): editing = .value(row.reference)
         case .add(let environment, _): editing = .name(environment: environment)
+        case .migrate(let path, _, _): return actions.migrate(path)
         default: return
         }
         paint()

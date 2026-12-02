@@ -506,7 +506,9 @@ final class TilingController {
             onAppCommand?(command)
             return
         }
-        if Self.viewCommands.contains(command) || command.reassignedVaultProject != nil {
+        if Self.viewCommands.contains(command) || command.reassignedVaultProject != nil
+            || command.migratedEnvFile != nil
+        {
             onViewCommand?(command)
             return
         }

@@ -40,6 +40,7 @@ public struct VaultTokens: Equatable, Sendable {
     public let error: RGBAColor
     public let stopped: RGBAColor
     public let tagBackground: RGBAColor
+    public let migration: VaultMigrationTokens
 
     init(theme: Theme) {
         surface = theme.window.background.withAlpha(0.97)
@@ -48,6 +49,43 @@ public struct VaultTokens: Equatable, Sendable {
         error = theme.agent.failed
         stopped = theme.agent.stopped
         tagBackground = theme.kbd.background
+        migration = VaultMigrationTokens(theme: theme)
+    }
+}
+
+/// The migration card (`mockup.html?view=migrate`): F7.5's approval card (`ApprovalCardTokens`) with a checkbox per
+/// variable and its notes; the git warning in the waiting amber.
+public struct VaultMigrationTokens: Equatable, Sendable {
+    public let rowHeight = 28.0
+    public let rowLeading = 16.0
+    public let rowTrailing = 14.0
+    public let checkbox = 13.0
+    public let checkboxRadius = 3.0
+    public let checkboxBorder = 1.5
+    public let headerTop = 12.0
+    public let headerBottom = 8.0
+    public let headerGap = 3.0
+    public let titleSize = 13.0
+    public let subtitleSize = 11.5
+    public let referenceSize = 11.0
+    public let noteRadius = 8.0
+    public let noteMargin = 12.0
+    public let notePaddingVertical = 7.0
+    public let notePaddingHorizontal = 10.0
+    public let noteDot = 6.0
+    public let width: Double
+    public let scrim = RGBAColor(red: 5, green: 6, blue: 9, alpha: 0.30)
+    public let noteBackground = RGBAColor(red: 255, green: 255, blue: 255, alpha: 0.035)
+    public let noteBorder = RGBAColor(red: 255, green: 255, blue: 255, alpha: 0.07)
+    public let warningBorder: RGBAColor
+    public let warningBackground: RGBAColor
+    public let checked: RGBAColor
+
+    init(theme: Theme) {
+        width = theme.approvalCard.maximumWidth
+        warningBorder = theme.agent.waiting.withAlpha(0.45)
+        warningBackground = theme.agent.waiting.withAlpha(0.07)
+        checked = theme.accent
     }
 }
 

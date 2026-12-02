@@ -22,6 +22,26 @@ struct MigrateEnvFileTests {
 
     private func names(_ raw: [String]) -> Set<SecretName> { Set(raw.compactMap(SecretName.init)) }
 
+    /// T13: each `.env*` of the folder with what it would migrate; a template is listed but never migrates, and a
+    /// file whose values are all references already has nothing to move.
+    @Test func filesListsEnvFilesWithTheirVariables() {
+        files.files["/r/app/.env"] = Array("A=aaaaaaaa\nB=bbbbbbbb\n".utf8)
+        files.files["/r/app/.env.production"] = Array(original.utf8)
+        files.files["/r/app/.env.example"] = Array("A=\nB=\n".utf8)
+        files.files["/r/app/.env.done"] = Array("A=smalti://default/A\n".utf8)
+        files.files["/r/app/README.md"] = Array("A=b\n".utf8)
+        files.files["/r/app/sub/.env"] = Array("A=aaaaaaaa\n".utf8)
+
+        let found = subject().files(in: "/r/app")
+
+        #expect(
+            found == [
+                MigratableEnvFile(path: "/r/app/.env", variables: 2, environment: "default"),
+                MigratableEnvFile(path: "/r/app/.env.example", variables: 2, environment: nil),
+                MigratableEnvFile(path: "/r/app/.env.production", variables: 3, environment: "production"),
+            ])
+    }
+
     @Test func previewNamesWithoutValues() async throws {
         files.files[path] = Array(original.utf8)
 

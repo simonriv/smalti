@@ -32,6 +32,8 @@ public struct VaultPanelTexts: Sendable, Equatable {
     public let audit: VaultAuditTexts
     public let time: TimeTexts
     public let notices: VaultPanelNotices
+    public let files: VaultFileTexts
+    public let migration: VaultMigrationTexts
     /// The CLI's words the panel shares (the recovery copy's passphrase).
     public let vault: VaultTexts
 
@@ -69,11 +71,13 @@ public struct VaultPanelTexts: Sendable, Equatable {
             .init("↵", "cambiar"), .init("espacio", "revelar"), .init("⌘C", "copiar"), .init("⌘⌫", "borrar"),
             .init("⇥", "auditoría"), .init("esc", "cerrar"),
         ],
-        emptyKeys: [.init("↵", "añadir"), .init("esc", "cerrar")],
+        emptyKeys: [
+            .init("↑↓", "elegir"), .init("↵", "migrar"), .init("↵ en la fila vacía", "añadir"), .init("esc", "cerrar"),
+        ],
         lockedKeys: [.init("↵", "abrir con Touch ID"), .init("esc", "cerrar")],
         auditKeys: [.init("↑↓", "elegir"), .init("⌘C", "copiar fila"), .init("⇥", "secretos"), .init("esc", "cerrar")],
         editKeys: [.init("↵", "guardar"), .init("esc", "cancelar")],
-        audit: .spanish, time: .spanish, notices: .spanish, vault: .spanish)
+        audit: .spanish, time: .spanish, notices: .spanish, files: .spanish, migration: .spanish, vault: .spanish)
 
     public static let english = VaultPanelTexts(
         title: "Secrets Vault", secretsTab: "Secrets", auditTab: "Audit", openFor: "Open · closes in {minutes} min",
@@ -95,11 +99,13 @@ public struct VaultPanelTexts: Sendable, Equatable {
             .init("↵", "change"), .init("space", "reveal"), .init("⌘C", "copy"), .init("⌘⌫", "delete"),
             .init("⇥", "audit"), .init("esc", "close"),
         ],
-        emptyKeys: [.init("↵", "add"), .init("esc", "close")],
+        emptyKeys: [
+            .init("↑↓", "choose"), .init("↵", "migrate"), .init("↵ on the empty row", "add"), .init("esc", "close"),
+        ],
         lockedKeys: [.init("↵", "open with Touch ID"), .init("esc", "close")],
         auditKeys: [.init("↑↓", "choose"), .init("⌘C", "copy row"), .init("⇥", "secrets"), .init("esc", "close")],
         editKeys: [.init("↵", "save"), .init("esc", "cancel")],
-        audit: .english, time: .english, notices: .english, vault: .english)
+        audit: .english, time: .english, notices: .english, files: .english, migration: .english, vault: .english)
 
     public static func texts(_ language: InterfaceLanguage) -> VaultPanelTexts {
         language == .english ? .english : .spanish
@@ -168,6 +174,7 @@ public struct VaultPanelNotices: Sendable, Equatable {
     public let imported: PluralText
     public let newName: TextTemplate
     public let newValue: TextTemplate
+    public let newEnvironment: String
     public let exportPrompt: String
     public let importPrompt: String
 
@@ -179,6 +186,7 @@ public struct VaultPanelNotices: Sendable, Equatable {
         exported: "Copia de recuperación guardada en {path}",
         imported: PluralText(one: "{count} secreto importado", other: "{count} secretos importados"),
         newName: "nombre de la variable en {env}", newValue: "valor de {name}",
+        newEnvironment: "entorno al que migrar (default, production…)",
         exportPrompt: "frase para la copia de recuperación (12 caracteres o más)",
         importPrompt: "frase de la copia de recuperación")
 
@@ -190,6 +198,55 @@ public struct VaultPanelNotices: Sendable, Equatable {
         exported: "Recovery copy saved to {path}",
         imported: PluralText(one: "{count} secret imported", other: "{count} secrets imported"),
         newName: "variable name in {env}", newValue: "value of {name}",
+        newEnvironment: "environment to migrate to (default, production…)",
         exportPrompt: "passphrase for the recovery copy (12 characters or more)",
         importPrompt: "passphrase of the recovery copy")
+}
+
+/// F11: how ⌘K and the empty panel name a `.env` that can be migrated.
+public struct VaultFileTexts: Sendable, Equatable {
+    public let migrate: TextTemplate
+    public let variables: PluralText
+    public let template: String
+    public let filesOf: TextTemplate
+
+    /// "6 variables · default", or the template's "plantilla · no se migra".
+    public func detail(_ file: MigratableEnvFile) -> String {
+        guard let environment = file.environment else { return template }
+        return variables(file.variables, ["env": environment])
+    }
+
+    public static let spanish = VaultFileTexts(
+        migrate: "Migrar {file} al baúl",
+        variables: PluralText(one: "{count} variable · {env}", other: "{count} variables · {env}"),
+        template: "plantilla · no se migra", filesOf: "Archivos de {name}")
+
+    public static let english = VaultFileTexts(
+        migrate: "Migrate {file} to the vault",
+        variables: PluralText(one: "{count} variable · {env}", other: "{count} variables · {env}"),
+        template: "template · not migrated", filesOf: "Files in {name}")
+}
+
+/// F11: the migration card (`mockup.html?view=migrate`).
+public struct VaultMigrationTexts: Sendable, Equatable {
+    public let subtitle: TextTemplate
+    public let variables: PluralText
+    public let keep: String
+    public let keys: [VaultKeyHint]
+
+    public static let spanish = VaultMigrationTexts(
+        subtitle: "{path} · {variables} · entorno {env}",
+        variables: PluralText(one: "{count} variable", other: "{count} variables"), keep: "se queda en el archivo",
+        keys: [
+            .init("↵", "migrar con Touch ID"), .init("espacio", "excluir"), .init("⇥", "entorno"),
+            .init("esc", "cancelar"),
+        ])
+
+    public static let english = VaultMigrationTexts(
+        subtitle: "{path} · {variables} · environment {env}",
+        variables: PluralText(one: "{count} variable", other: "{count} variables"), keep: "stays in the file",
+        keys: [
+            .init("↵", "migrate with Touch ID"), .init("space", "exclude"), .init("⇥", "environment"),
+            .init("esc", "cancel"),
+        ])
 }

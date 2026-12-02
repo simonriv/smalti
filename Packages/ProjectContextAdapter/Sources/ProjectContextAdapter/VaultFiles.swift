@@ -35,6 +35,10 @@ public final class FileEnvFiles: EnvFiles {
         }
     }
 
+    public func names(in folder: String) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    }
+
     public func isInGitHistory(_ path: String) async -> Bool {
         let file = URL(filePath: path)
         let output = try? await runner.run(

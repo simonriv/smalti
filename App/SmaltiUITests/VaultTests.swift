@@ -231,4 +231,128 @@ final class VaultTests: SmaltiUITestCase {
             predicate: NSPredicate { _, _ in NSPasteboard.general.string(forType: .string) == nil }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [cleared], timeout: 35), .completed)
     }
+
+    // MARK: - Migration (T13)
+
+    /// Six values of different shapes; the 4-byte PIN is stored but cannot be masked.
+    private static let migrated = [
+        "DATABASE_URL": "postgres://app:s3cr3t-pass@db.internal:5432/app",
+        "STRIPE_SECRET_KEY": "sk_test_51HxYzAbCdEfGhIjKl",
+        "SESSION_SECRET": "a0b1c2d3e4f5a6b7c8d9e0f1",
+        "GOOGLE_SERVICE_ACCOUNT": "svc-account-9f8e7d6c5b4a",
+        "WEBHOOK_TOKEN": "whk_Zx81Lp03Qa77",
+        "PIN": "4821",
+    ]
+
+    private func writeEnvToMigrate() throws {
+        let lines = Self.migrated.sorted { $0.key < $1.key }.map { "\($0.key)=\"\($0.value)\"" }
+        let text = (["# acme"] + lines + ["POOL_URL=\"${DATABASE_URL}?pool=5\"", ""]).joined(separator: "\n")
+        try Data(text.utf8).write(to: project.appending(path: ".env"))
+    }
+
+    /// ⌘K «Migrar .env al baúl» on the focused pane's checkout, then the card.
+    private func openMigration() {
+        enterProject()
+        openPalette()
+        app.typeText("migrar.envalba")
+        XCTAssertTrue(paletteRow("Migrar .env al baúl —").waitForExistence(timeout: 5))
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.element("smalti.vault.migration").waitForExistence(timeout: 10))
+    }
+
+    /// A palette row reads «title — subtitle».
+    private func paletteRow(_ prefix: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    private func waitForStatus(containing text: String) {
+        let status = app.element("smalti.statusBar")
+        let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: status)
+        XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 10), .completed, "\(status.value ?? "")")
+    }
+
+    /// Every file under `folder` whose bytes hold a value or one of its encodings.
+    private func leaks(in folder: URL) -> [String] {
+        let needles = Self.migrated.values.filter { $0.count >= 8 }.flatMap { value in
+            [
+                value, Data(value.utf8).base64EncodedString(),
+                value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value,
+            ]
+        }.map { Data($0.utf8) }
+        let files =
+            FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL } ?? []
+        return files.compactMap { file in
+            guard let data = try? Data(contentsOf: file) else { return nil }
+            return needles.contains { data.range(of: $0) != nil } ? file.lastPathComponent : nil
+        }
+    }
+
+    func testMigrateLeavesNoValueOnDisk() throws {
+        try launchSmalti()
+        try writeEnvToMigrate()
+        openMigration()
+        XCTAssertTrue(app.element("smalti.vault.migration.note").exists, "PIN is too short")
+
+        app.typeKey(.return, modifierFlags: [])
+
+        waitForStatus(containing: "6 secretos de .env están en el baúl")
+        let env = contents(project.appending(path: ".env"))
+        XCTAssertTrue(env.contains("DATABASE_URL=smalti://default/DATABASE_URL\n"), env)
+        XCTAssertTrue(env.contains("POOL_URL=\"${DATABASE_URL}?pool=5\""), env)
+        XCTAssertTrue(env.contains("PIN=smalti://default/PIN\n"), env)
+        // The app's whole temporary state: the project, the vault root, the config and Smalti's state.
+        XCTAssertEqual(leaks(in: app.configFile.deletingLastPathComponent()), [])
+        let checked = run(
+            #"sh -c 'test "$STRIPE_SECRET_KEY" = sk_test_51HxYzAbCdEfGhIjKl && echo moved'"#, name: "moved")
+        waitFor(checked, toContain: "exit=0")
+        XCTAssertTrue(contents(checked).contains("moved"), contents(checked))
+    }
+
+    func testMigrateWarnsGitHistory() throws {
+        try launchSmalti()
+        try writeEnvToMigrate()
+        let folder = project.path(percentEncoded: false)
+        app.run(
+            #"git -C "\#(folder)" init -q && git -C "\#(folder)" -c user.name=t -c user.email=t@t -c commit.gpgsign=false add .env && git -C "\#(folder)" -c user.name=t -c user.email=t@t -c commit.gpgsign=false commit -qm env"#
+        )
+        let committed = XCTNSPredicateExpectation(
+            predicate: NSPredicate { [self] _, _ in
+                FileManager.default.fileExists(atPath: project.appending(path: ".git/refs/heads").path)
+                    && ((try? FileManager.default.contentsOfDirectory(
+                        atPath: project.appending(path: ".git/refs/heads").path))?.isEmpty == false)
+            }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [committed], timeout: 10), .completed)
+
+        openMigration()
+
+        let warning = app.descendants(matching: .any).matching(
+            NSPredicate(format: "value BEGINSWITH %@", "Este archivo está en el historial de git"))
+        XCTAssertTrue(warning.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(app.element("smalti.vault.migration").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(
+            contents(project.appending(path: ".env")).contains(Self.migrated["PIN"] ?? "-"), "esc migrates nothing")
+    }
+
+    func testRecoveryReminderOnce() throws {
+        try launchSmalti()
+        try writeEnvToMigrate()
+        try Data("EXTRA_TOKEN=extra-0123456789\n".utf8).write(to: project.appending(path: ".env.staging"))
+        openMigration()
+        app.typeKey(.return, modifierFlags: [])
+        waitForStatus(containing: "Exporta una copia de recuperación")
+
+        openPalette()
+        app.typeText("migrar.env.staging")
+        XCTAssertTrue(paletteRow("Migrar .env.staging al baúl —").waitForExistence(timeout: 5))
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(app.element("smalti.vault.migration").waitForExistence(timeout: 10))
+        app.typeKey(.return, modifierFlags: [])
+
+        waitForStatus(containing: "1 secreto de .env.staging está en el baúl")
+        XCTAssertFalse(
+            (app.element("smalti.statusBar").value as? String ?? "").contains("copia de recuperación"),
+            "the reminder is shown once")
+    }
 }

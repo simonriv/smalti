@@ -14,6 +14,18 @@ struct VaultTokensTests {
         #expect(theme.vault.tagHeight == 18)
     }
 
+    /// T13: the migration card (`mockup.html?view=migrate`): F7.5's card, 28 pt rows with a 13 pt checkbox, notes.
+    @Test func migrationCardOfTheMockup() {
+        let card = theme.vault.migration
+        #expect(card.rowHeight == 28)
+        #expect(card.checkbox == 13)
+        #expect(card.checkboxRadius == 3)
+        #expect(card.noteRadius == 8)
+        #expect(card.width == theme.approvalCard.maximumWidth)
+        #expect(card.warningBorder == theme.agent.waiting.withAlpha(0.45))
+        #expect(card.warningBackground == theme.agent.waiting.withAlpha(0.07))
+    }
+
     @Test func timesOfTheSpec() {
         #expect(theme.vault.revealSeconds == 10)
         #expect(theme.vault.clipboardSeconds == 30)

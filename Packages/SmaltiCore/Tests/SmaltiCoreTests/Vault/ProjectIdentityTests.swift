@@ -12,6 +12,16 @@ struct ProjectIdentityTests {
         #expect(ProjectIdentity.root(of: "/r/app/src/web", files: tree).path == "/r/app")
     }
 
+    /// T13: ⌘K lists the `.env*` of the checkout the pane is in, which for a worktree is the worktree itself.
+    @Test func checkoutIsTheFolderHoldingGitEvenInAWorktree() {
+        let tree = InMemoryTreeFiles(
+            directories: ["/r/app", "/r/app/.git", "/w/wt", "/w/wt/src"], files: ["/w/wt/.git": "gitdir: x\n"])
+
+        #expect(ProjectIdentity.checkout(of: "/r/app", files: tree) == "/r/app")
+        #expect(ProjectIdentity.checkout(of: "/w/wt/src", files: tree) == "/w/wt")
+        #expect(ProjectIdentity.checkout(of: "/plain/dir", files: tree) == "/plain/dir")
+    }
+
     @Test func worktreeUsesTheMainRepository() {
         let tree = InMemoryTreeFiles(
             directories: ["/r/app", "/r/app/.git", "/r/app/.git/worktrees/wt", "/w/wt"],

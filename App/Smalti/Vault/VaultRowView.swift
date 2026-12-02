@@ -12,6 +12,8 @@ enum VaultRowView {
         case .add(_, let title): add(title, isSelected: isSelected, theme: theme)
         case .otherProjects(let title): environment(title, count: nil, theme: theme)
         case .missing(let title, let detail, let hint): missing(title, detail: detail, hint: hint, theme: theme)
+        case .migrate(_, let title, let detail): file(title, detail: detail, isSelected: isSelected, theme: theme)
+        case .template(let title, let detail): file(title, detail: detail, isSelected: false, theme: theme)
         }
     }
 
@@ -29,6 +31,22 @@ enum VaultRowView {
             top: tokens.environmentPaddingTop, left: theme.timeline.padding, bottom: tokens.environmentPaddingBottom,
             right: theme.timeline.padding)
         return stack
+    }
+
+    /// A `.env*` of the empty view: «Migrar .env al baúl» with «6 variables · default», or a template, muted.
+    private static func file(_ title: String, detail: String, isSelected: Bool, theme: Theme) -> NSView {
+        let tokens = theme.vault
+        let name = ObservatoryText.label(title, .init(size: tokens.nameSize, color: theme.text.title), theme: theme)
+        let info = ObservatoryText.label(
+            detail, .init(size: tokens.whenSize, color: theme.text.secondary), theme: theme)
+        let content = NSStackView(views: [name, spacer(), info])
+        content.spacing = tokens.rowGap
+        let row = SelectableRow(content: content, isSelected: isSelected, theme: theme)
+        row.heightAnchor.constraint(equalToConstant: tokens.rowHeight).isActive = true
+        row.setAccessibilityIdentifier("smalti.vault.file")
+        row.setAccessibilityLabel(title)
+        row.setAccessibilityValue(detail)
+        return row
     }
 
     /// Small capitals with tracking, as `.lbl` in the mockup.

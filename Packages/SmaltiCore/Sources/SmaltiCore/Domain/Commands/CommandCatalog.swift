@@ -122,7 +122,13 @@ public enum CommandCatalog {
                     subtitle: project.path, group: .configuration, shortcut: nil, isCurrent: false)
             }
         }
-        return ids.map { context.titled($0, group: .configuration) } + (reassign ?? [])
+        let files = vault.files.filter { $0.environment != nil }.map { file in
+            Command(
+                id: .vaultMigrate(file.path), title: context.texts.vaultFiles.migrate(["file": file.name]),
+                subtitle: context.texts.vaultFiles.detail(file), group: .configuration, shortcut: nil,
+                isCurrent: false)
+        }
+        return ids.map { context.titled($0, group: .configuration) } + files + (reassign ?? [])
     }
 
     /// "reminder.service.ts", "línea 42 · hace 2 min".
@@ -502,10 +508,13 @@ public struct VaultCatalogState: Equatable, Sendable {
     public let isOpen: Bool
     public let missing: [ProjectKey]
     public let current: String?
+    /// The `.env*` files at the focused pane's checkout root: each one but templates can be migrated.
+    public let files: [MigratableEnvFile]
 
-    public init(isOpen: Bool, missing: [ProjectKey] = [], current: String? = nil) {
+    public init(isOpen: Bool, missing: [ProjectKey] = [], current: String? = nil, files: [MigratableEnvFile] = []) {
         self.isOpen = isOpen
         self.missing = missing
         self.current = current
+        self.files = files
     }
 }

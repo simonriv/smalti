@@ -55,6 +55,7 @@ final class AppComposition {
     private var telemetry: UnixSocketTelemetry?
     private var vault: VaultCoordinator?
     private var vaultPanel: VaultPanelController.Dependencies?
+    private var vaultMigration: MigrationController.Dependencies?
     private var vaultSleep: VaultLockObserver?
     private var observatory: ObservatoryRefresher?
     private var input: InputCoordinator?
@@ -910,7 +911,8 @@ final class AppComposition {
         VaultWindowServices(
             make: { [weak self] in self?.vaultPanel },
             target: { [weak self] workspace in self?.vaultTarget(workspace) },
-            close: { [weak self] in self?.vault?.close() })
+            close: { [weak self] in self?.vault?.close() },
+            migration: { [weak self] in self?.vaultMigration })
     }
 
     /// F9: each window gets its own timeline use cases; they read only while its timeline is open.
@@ -1272,13 +1274,16 @@ final class AppComposition {
         }
         coordinator.onClosed = { [weak self] in self?.compositions.forEach { $0.vaultClosed() } }
         vault = coordinator
+        let migrate = MigrateEnvFile(session: session, files: FileEnvFiles(), now: { .now })
+        vaultMigration = MigrationController.Dependencies(
+            migrate: migrate, isFirstMigration: { Self.isFirstMigration(in: directory) })
         vaultPanel = VaultPanelController.Dependencies(
             manage: ManageSecrets(session: session, now: { .now }), session: session,
             recovery: RecoveryCopy(session: session, cipher: PassphraseRecovery()), audit: audit,
             missing: { [weak self, weak coordinator] in
                 guard let self, let coordinator else { return [] }
                 return missingProjects(coordinator.projectCounts)
-            }, recoveryFiles: VaultRecoveryFiles())
+            }, recoveryFiles: VaultRecoveryFiles(), migrate: migrate)
         if settings.isScreenLockedAtLaunch { session.screenLocked(true) }
         vaultSleep = VaultLockObserver { [weak coordinator] in coordinator?.close() }
         seedVault(session, settings: settings)
@@ -1363,7 +1368,24 @@ final class AppComposition {
             let directory = workspace.panes.first(where: { $0.id == pane })?.workingDirectory.path
         else { return nil }
         let project = vault.project(of: directory)
-        return VaultPanelController.Target(project: project, displayPath: displayPath(project.path))
+        return VaultPanelController.Target(
+            project: project, displayPath: displayPath(project.path),
+            checkout: ProjectIdentity.checkout(of: directory, files: FileTreeFiles()))
+    }
+
+    /// Spec F11: the reminder of the recovery copy goes with the first migration only; a mark next to the vault
+    /// remembers it was shown.
+    private static func isFirstMigration(in directory: URL) -> Bool {
+        let mark = directory.appending(path: "recovery-reminded")
+        guard !FileManager.default.fileExists(atPath: mark.path(percentEncoded: false)) else { return false }
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return FileManager.default.createFile(atPath: mark.path(percentEncoded: false), contents: Data())
+    }
+
+    /// ⌘K's `.env*` files of the checkout a folder is in.
+    private func envFiles(in directory: String?) -> [MigratableEnvFile] {
+        guard let directory, let migrate = vaultMigration?.migrate else { return [] }
+        return migrate.files(in: ProjectIdentity.checkout(of: directory, files: FileTreeFiles()))
     }
 
     private func vaultPane(_ pane: PaneID) -> VaultCoordinator.Pane? {
@@ -1421,7 +1443,8 @@ final class AppComposition {
             reviewOf: { [weak self] pane in self?.review(of: pane) },
             hasReviewEditor: { [weak self] in self?.reviewCoordinator?.hasEditor ?? true })
         agents.vaultCatalog = { [weak self] directory in
-            self?.vault?.catalog(directory: directory, exists: Self.folderExists)
+            guard let self else { return nil }
+            return vault?.catalog(directory: directory, exists: Self.folderExists, files: envFiles(in: directory))
         }
         return agents
     }

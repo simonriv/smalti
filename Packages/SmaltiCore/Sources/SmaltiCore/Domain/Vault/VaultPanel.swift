@@ -10,6 +10,8 @@ public struct VaultPanelInput: Sendable {
     public var secrets: [SecretSummary]
     public var missing: [MissingVaultProject] = []
     public var revealed: RevealedSecret?
+    /// The `.env*` files of the checkout, for the empty view.
+    public var files: [MigratableEnvFile] = []
     public var now: Date
 
     public init(
@@ -22,6 +24,22 @@ public struct VaultPanelInput: Sendable {
         self.secrets = secrets
         self.now = now
     }
+}
+
+/// A `.env*` file of the focused pane's checkout: its variables and the environment it migrates to (nil for a
+/// template such as `.env.example`, which is never migrated).
+public struct MigratableEnvFile: Equatable, Sendable {
+    public let path: String
+    public let variables: Int
+    public let environment: String?
+
+    public init(path: String, variables: Int, environment: String?) {
+        self.path = path
+        self.variables = variables
+        self.environment = environment
+    }
+
+    public var name: String { String(path.split(separator: "/").last ?? "") }
 }
 
 /// A project of the vault whose folder no longer exists: ⌘K moves its secrets to the current one.
@@ -53,7 +71,7 @@ public struct RevealedSecret: Equatable, Sendable {
 public struct VaultPanelScreen: Equatable, Sendable {
     public enum Body: Equatable, Sendable {
         case locked(title: String, text: String)
-        case empty(title: String, text: String, add: VaultPanelRow)
+        case empty(title: String, text: String, files: [VaultPanelRow], add: VaultPanelRow)
         case rows([VaultPanelRow])
         case audit([VaultAuditRow])
     }
@@ -72,12 +90,15 @@ public enum VaultPanelRow: Equatable, Sendable {
     case add(environment: String, title: String)
     case otherProjects(String)
     case missing(title: String, detail: String, hint: String)
+    case migrate(path: String, title: String, detail: String)
+    case template(title: String, detail: String)
 
-    /// The arrows move between secrets and add rows; section titles and missing projects are text.
+    /// The arrows move between secrets, files to migrate and add rows; titles, templates and missing projects are
+    /// text.
     public var isSelectable: Bool {
         switch self {
-        case .secret, .add: true
-        case .environment, .otherProjects, .missing: false
+        case .secret, .add, .migrate: true
+        case .environment, .otherProjects, .missing, .template: false
         }
     }
 }
@@ -116,7 +137,9 @@ public enum VaultPanel {
                 environment: defaultEnvironment, title: texts.addIn(["env": defaultEnvironment]))
             return VaultPanelScreen(
                 name: header.name, status: header.status, isOpen: true, subtitle: scope,
-                body: .empty(title: texts.emptyTitle(["name": name]), text: texts.emptyBody, add: add),
+                body: .empty(
+                    title: texts.emptyTitle(["name": name]), text: texts.emptyBody,
+                    files: input.files.map { fileRow($0, texts: texts.files) }, add: add),
                 keys: texts.emptyKeys)
         }
         return VaultPanelScreen(
@@ -124,6 +147,11 @@ public enum VaultPanel {
             subtitle: scope + " · " + texts.secrets(input.secrets.count),
             body: .rows(rows(input, texts: texts) + missingRows(input, name: name, texts: texts)),
             keys: texts.secretKeys)
+    }
+
+    private static func fileRow(_ file: MigratableEnvFile, texts: VaultFileTexts) -> VaultPanelRow {
+        guard file.environment != nil else { return .template(title: file.name, detail: texts.template) }
+        return .migrate(path: file.path, title: texts.migrate(["file": file.name]), detail: texts.detail(file))
     }
 
     /// Whole minutes, rounded up: "se cierra en 8 min" until the last second of the eighth.

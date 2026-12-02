@@ -86,6 +86,16 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
     public static let vaultImport = CommandID(rawValue: "vault.import")
     public static let vault: [CommandID] = [vaultToggle, vaultClose, vaultExport, vaultImport]
     private static let vaultReassignPrefix = "vault.reassign."
+    private static let vaultMigratePrefix = "vault.migrate."
+
+    /// ⌘K «Migrar <archivo> al baúl».
+    public static func vaultMigrate(_ path: String) -> CommandID { CommandID(rawValue: vaultMigratePrefix + path) }
+
+    /// The `.env` a migrate command opens, nil for any other command.
+    public var migratedEnvFile: String? {
+        guard rawValue.hasPrefix(Self.vaultMigratePrefix) else { return nil }
+        return String(rawValue.dropFirst(Self.vaultMigratePrefix.count))
+    }
 
     public static func vaultReassign(_ project: ProjectKey) -> CommandID {
         CommandID(rawValue: vaultReassignPrefix + project.path)

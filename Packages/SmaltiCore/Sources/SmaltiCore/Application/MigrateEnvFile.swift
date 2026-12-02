@@ -13,6 +13,20 @@ public struct MigrationPreview: Equatable, Sendable {
     public let tooShort: [SecretName]
     public let isInGitHistory: Bool
     let bytes: [UInt8]
+
+    public init(
+        path: String, project: ProjectKey, environment: VaultEnvironment, names: [SecretName],
+        expansions: [SecretName], tooShort: [SecretName], isInGitHistory: Bool, bytes: [UInt8] = []
+    ) {
+        self.path = path
+        self.project = project
+        self.environment = environment
+        self.names = names
+        self.expansions = expansions
+        self.tooShort = tooShort
+        self.isInGitHistory = isInGitHistory
+        self.bytes = bytes
+    }
 }
 
 /// Moves a `.env`'s values to the vault and leaves references in the file (spec F11, C2). The order never loses a
@@ -44,6 +58,22 @@ public final class MigrateEnvFile {
             expansions: expansions.sorted(),
             tooShort: plan.secrets.filter { $0.value.utf8.count < SecretVariants.minimumLength }.keys.sorted(),
             isInGitHistory: await files.isInGitHistory(path), bytes: bytes)
+    }
+
+    /// The `.env*` files in a checkout's root with what each would migrate (spec F11: ⌘K «Migrar <archivo> al
+    /// baúl»). A template is listed with its variables and no environment; a file with nothing left to move is not.
+    public func files(in folder: String) -> [MigratableEnvFile] {
+        files.names(in: folder).filter { $0 == ".env" || $0.hasPrefix(".env.") }.sorted().compactMap { name in
+            let path = folder.hasSuffix("/") ? folder + name : folder + "/" + name
+            guard let bytes = try? files.read(path) else { return nil }
+            let file = EnvFile(bytes: bytes)
+            guard let environment = EnvFileKind.environment(forFileNamed: name) else {
+                return MigratableEnvFile(path: path, variables: file.entries.count, environment: nil)
+            }
+            let count =
+                EnvMigration.plan(file: file, fileName: name, excluding: [], environment: nil)?.secrets.count ?? 0
+            return count == 0 ? nil : MigratableEnvFile(path: path, variables: count, environment: environment.raw)
+        }
     }
 
     /// Returns how many secrets moved.

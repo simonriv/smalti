@@ -43,6 +43,7 @@ public struct CommandTexts: Sendable, Equatable {
     public let reviews: ReviewTexts
     /// F11: "Reasignar a {name}…", with the missing project's folder as its subtitle.
     public let reassignVault: TextTemplate
+    public let vaultFiles: VaultFileTexts
     /// The started title of a GitHub issue: "Fallo: " / "Idea: ".
     public let feedbackTitles: [FeedbackKind: String]
 
@@ -110,7 +111,7 @@ public struct CommandTexts: Sendable, Equatable {
         forgetApproval: "Olvidar “{quote}” en {name}", editedFileSubtitle: "línea {line} · {elapsed}",
         integrations: .spanish, openProject: "Abrir proyecto “{name}”",
         saveProjectSubtitle: "escribe .smalti/layout.json en {root}", projects: .spanish, time: .spanish,
-        guards: .spanish, reviews: .spanish, reassignVault: "Reasignar a {name}…",
+        guards: .spanish, reviews: .spanish, reassignVault: "Reasignar a {name}…", vaultFiles: .spanish,
         feedbackTitles: [.bug: "Fallo: ", .idea: "Idea: "])
 
     public static let english = CommandTexts(
@@ -172,6 +173,6 @@ public struct CommandTexts: Sendable, Equatable {
         forgetApproval: "Forget “{quote}” in {name}", editedFileSubtitle: "line {line} · {elapsed}",
         integrations: .english, openProject: "Open Project “{name}”",
         saveProjectSubtitle: "writes .smalti/layout.json in {root}", projects: .english, time: .english,
-        guards: .english, reviews: .english, reassignVault: "Reassign to {name}…",
+        guards: .english, reviews: .english, reassignVault: "Reassign to {name}…", vaultFiles: .english,
         feedbackTitles: [.bug: "Bug: ", .idea: "Idea: "])
 }

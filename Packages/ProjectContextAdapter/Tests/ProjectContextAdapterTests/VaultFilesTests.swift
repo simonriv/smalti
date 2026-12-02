@@ -53,6 +53,18 @@ struct VaultFilesTests {
         #expect(try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int == 0o600)
     }
 
+    /// T13: the names right in the folder, hidden files included; a missing folder has none.
+    @Test func namesListsTheFolderIncludingHiddenFiles() throws {
+        try Data("A=b\n".utf8).write(to: root.appending(path: ".env"))
+        try Data().write(to: root.appending(path: "README.md"))
+        try FileManager.default.createDirectory(at: root.appending(path: "sub"), withIntermediateDirectories: true)
+
+        let names = FileEnvFiles().names(in: root.path).sorted()
+
+        #expect(names == [".env", "README.md", "sub"])
+        #expect(FileEnvFiles().names(in: root.appending(path: "gone").path).isEmpty)
+    }
+
     @Test func missingFileIsAnError() {
         #expect(throws: VaultError.self) { try FileEnvFiles().read(root.appending(path: "nope").path) }
     }

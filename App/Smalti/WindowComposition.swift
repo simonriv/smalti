@@ -43,6 +43,8 @@ struct VaultWindowServices {
     let target: (Workspace) -> VaultPanelController.Target?
     /// ⌘K «Cerrar el baúl».
     let close: () -> Void
+    /// ⌘K «Migrar <archivo> al baúl»; nil until the vault is composed.
+    let migration: () -> MigrationController.Dependencies?
 }
 
 /// F9: what a window's timeline needs from the app.
@@ -88,6 +90,7 @@ final class WindowComposition {
     private var timelineScreen: TimelineController?
     /// F11: ⇧⌘B, the vault panel beside the panes; built the first time it opens.
     private var vaultScreen: VaultPanelController?
+    private var migrationScreen: MigrationController?
     private var help: HelpController?
     /// F6: ⌘⇧O, the session search card.
     private var sessions: SessionSearchController?
@@ -568,6 +571,10 @@ final class WindowComposition {
                 performVault(command, on: vault, theme: theme)
             case .vaultClose: services.vault.close()
             default:
+                if let path = command.migratedEnvFile {
+                    migrationController()?.start(path, theme: theme)
+                    return
+                }
                 guard let old = command.reassignedVaultProject, let vault = vaultController() else { return }
                 vault.reassign(old, theme: theme)
             }
@@ -597,8 +604,35 @@ final class WindowComposition {
                     focusKeyboard(on: controller.set.active.focusedPane)
                 },
                 area: { [weak self] in self?.window.paneGrid },
-                toggleKeys: { [weak controller] in controller?.config.keys.chord(for: .vaultToggle)?.display ?? "" }))
+                toggleKeys: { [weak controller] in controller?.config.keys.chord(for: .vaultToggle)?.display ?? "" },
+                migrate: { [weak self] path in
+                    guard let self else { return }
+                    migrationController()?.start(path, theme: controller.theme)
+                }))
         vaultScreen = made
+        return made
+    }
+
+    /// The migration card, made the first time: nil while the app has no vault.
+    private func migrationController() -> MigrationController? {
+        if let migrationScreen { return migrationScreen }
+        guard let dependencies = services.vault.migration() else { return nil }
+        let services = services.vault
+        let made = MigrationController(
+            window: window, dependencies: dependencies,
+            actions: .init(
+                target: { [weak self] in self.flatMap { services.target($0.controller.set.active) } },
+                container: { [weak self] in
+                    guard let self, let pane = controller.set.active.focusedPane else { return nil }
+                    return window.paneGrid.container(for: pane)
+                },
+                report: { [weak self] text in self?.controller.report(.vault(text)) },
+                didFinish: { [weak self] in
+                    guard let self else { return }
+                    vaultScreen?.refresh()
+                    focusKeyboard(on: controller.set.active.focusedPane)
+                }))
+        migrationScreen = made
         return made
     }
 
@@ -766,6 +800,8 @@ final class WindowComposition {
         if timelineScreen?.ownsFirstResponder == true { return .besideTimeline }
         // F11: the vault panel beside the panes: ⌘C copies the chosen secret, the other shortcuts still act.
         if vaultScreen?.ownsFirstResponder == true { return .besideTimeline }
+        // The migration card decides before anything else acts: every key reaches it, as the prompt studio's.
+        if migrationScreen?.isOpen == true { return .panel(allowing: [.paletteOpen]) }
         return .terminal
     }
 
@@ -796,6 +832,8 @@ final class WindowComposition {
             timelineScreen?.releaseKeyboard()
             vaultScreen?.releaseKeyboard()
         }
+        // F11: the migration card keeps the keyboard until ↵ or esc.
+        if let migration = migrationScreen, migration.isOpen, !hasOverlayOpen { return migration.takeKeyboard() }
         // F11: the vault panel is keyboard-only; it keeps the keyboard the same way.
         if let vault = vaultScreen, vault.isOpen, vault.hasKeyboard, !hasOverlayOpen,
             appearancePanel?.ownsKeyboard != true, studio?.isOpen != true

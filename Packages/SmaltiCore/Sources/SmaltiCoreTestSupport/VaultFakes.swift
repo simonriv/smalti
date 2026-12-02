@@ -141,6 +141,12 @@ public final class InMemoryEnvFiles: EnvFiles {
     }
 
     public func isInGitHistory(_ path: String) async -> Bool { inGitHistory.contains(path) }
+
+    public func names(in folder: String) -> [String] {
+        let prefix = folder.hasSuffix("/") ? folder : folder + "/"
+        return files.keys.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) }
+            .filter { !$0.contains("/") }
+    }
 }
 
 /// `RecoveryCipher` that "seals" with the passphrase as a prefix: enough to test the merge and the wrong passphrase.

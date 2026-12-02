@@ -28,6 +28,8 @@ public protocol VaultAudit: AnyObject {
 public protocol EnvFiles: AnyObject {
     func read(_ path: String) throws(VaultError) -> [UInt8]
     func write(_ bytes: [UInt8], to path: String) throws(VaultError)
+    /// The names of the files directly in `folder`; an unreadable folder has none.
+    func names(in folder: String) -> [String]
     /// Whether git ever committed this path (its values would still be in `.git`).
     func isInGitHistory(_ path: String) async -> Bool
 }

@@ -49,10 +49,10 @@ final class VaultCoordinator {
     func project(of directory: String) -> ProjectKey { projectOf(directory) }
 
     /// ⌘K's view of the vault for the focused pane's folder (spec F11: «Cerrar el baúl», «Reasignar a …»).
-    func catalog(directory: String?, exists: (String) -> Bool) -> VaultCatalogState {
+    func catalog(directory: String?, exists: (String) -> Bool, files: [MigratableEnvFile]) -> VaultCatalogState {
         VaultCatalogState(
             isOpen: session.isOpen, missing: projectCounts.keys.filter { !exists($0.path) }.sorted(),
-            current: directory.map { ProjectNames.name(of: projectOf($0).path) })
+            current: directory.map { ProjectNames.name(of: projectOf($0).path) }, files: files)
     }
 
     func handle(_ call: VaultCall) {

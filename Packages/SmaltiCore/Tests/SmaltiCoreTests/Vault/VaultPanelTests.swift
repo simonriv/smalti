@@ -60,7 +60,7 @@ struct VaultPanelTests {
     @Test func noSecretsIsTheEmptyViewWithAnAddRow() {
         let screen = VaultPanel.screen(input(), texts: .spanish)
 
-        guard case .empty(let title, _, let add) = screen.body else { Issue.record("not empty"); return }
+        guard case .empty(let title, _, _, let add) = screen.body else { Issue.record("not empty"); return }
         #expect(title == "acme no tiene secretos en el baúl")
         #expect(add == .add(environment: "default", title: "Añadir en default"))
     }
@@ -166,6 +166,8 @@ extension VaultPanelRow {
         case .add(let environment, _): "add \(environment)"
         case .otherProjects: "other"
         case .missing(let title, _, _): "missing \(title)"
+        case .migrate(let path, _, _): "migrate \(path)"
+        case .template(let title, _): "template \(title)"
         }
     }
 }

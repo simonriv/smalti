@@ -29,6 +29,18 @@ public enum ProjectIdentity {
         }
     }
 
+    /// The checkout a folder is in: the nearest folder holding `.git` (a directory, or a worktree's or submodule's
+    /// file), where its `.env` files live. Without git, the folder itself.
+    public static func checkout(of directory: String, files: some TreeFiles) -> String {
+        let start = files.realPath(directory)
+        var folder = start
+        while files.kind(at: join(folder, ".git")) == nil {
+            guard let parent = parent(of: folder) else { return start }
+            folder = parent
+        }
+        return folder
+    }
+
     /// A worktree's `.git` file points at `<main>/.git/worktrees/<name>`, whose `commondir` leads to `<main>/.git`.
     private static func mainRoot(of folder: String, gitFile: String, files: some TreeFiles) -> String? {
         guard let line = files.text(at: gitFile)?.split(separator: "\n").first, line.hasPrefix("gitdir:") else {
