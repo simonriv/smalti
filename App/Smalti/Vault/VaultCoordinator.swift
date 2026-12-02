@@ -24,6 +24,10 @@ final class VaultCoordinator {
     private(set) var masker = SecretMasker.empty
     /// The panes with a run that holds (or is asking for) secrets.
     var onRunsChanged: (Set<PaneID>) -> Void = { _ in }
+    /// The vault closed from the app (⌘K, lock, sleep): open panels show the locked view.
+    var onClosed: () -> Void = {}
+    /// How many secrets each project has, as of the last read: ⌘K and the panel list the missing ones from it.
+    private(set) var projectCounts: [ProjectKey: Int] = [:]
 
     init(
         session: VaultSession, resolve: ResolveSecrets, projectOf: @escaping (String) -> ProjectKey,
@@ -38,6 +42,17 @@ final class VaultCoordinator {
     /// A new masker from every secret of the vault; the session calls it on each read.
     func vaultRead(_ vault: Vault, fingerprints: some SecretFingerprints) {
         masker = SecretMasker(secrets: vault.maskable, fingerprints: fingerprints)
+        projectCounts = vault.projects.mapValues { environments in environments.values.reduce(0) { $0 + $1.count } }
+    }
+
+    /// The project a folder belongs to in the vault.
+    func project(of directory: String) -> ProjectKey { projectOf(directory) }
+
+    /// ⌘K's view of the vault for the focused pane's folder (spec F11: «Cerrar el baúl», «Reasignar a …»).
+    func catalog(directory: String?, exists: (String) -> Bool) -> VaultCatalogState {
+        VaultCatalogState(
+            isOpen: session.isOpen, missing: projectCounts.keys.filter { !exists($0.path) }.sorted(),
+            current: directory.map { ProjectNames.name(of: projectOf($0).path) })
     }
 
     func handle(_ call: VaultCall) {
@@ -75,14 +90,23 @@ final class VaultCoordinator {
         resolve.refuse(request(for: info), because: .untrustedCaller)
     }
 
-    func screenLocked(_ isLocked: Bool) { session.screenLocked(isLocked) }
+    func screenLocked(_ isLocked: Bool) {
+        session.screenLocked(isLocked)
+        if isLocked { onClosed() }
+    }
 
-    func close() { session.close() }
+    func close() {
+        session.close()
+        onClosed()
+    }
 
     private func request(for info: VaultCallInfo) -> VaultRequest {
-        VaultRequest(
+        let pane = info.pane.flatMap(paneOf)
+        var request = VaultRequest(
             pane: info.pane, project: projectOf(info.directory), references: info.references, program: info.program,
-            arguments: info.arguments, hasAgent: info.pane.flatMap(paneOf)?.hasAgent ?? false)
+            arguments: info.arguments, hasAgent: pane?.hasAgent ?? false)
+        request.paneLabel = pane?.label
+        return request
     }
 
     private func paneLabel(_ pane: PaneID?) -> String {
@@ -95,3 +119,4 @@ final class VaultCoordinator {
 }
 
 extension VaultTexts: Bilingual {}
+extension VaultPanelTexts: Bilingual {}

@@ -80,6 +80,8 @@ final class TilingController {
         let isAppActive: () -> Bool
         /// F7.5: the app's approvals; nil only before the composition root sets them.
         var guards: GuardDependencies?
+        /// F11: ⌘K's view of the vault for a folder (the focused pane's); nil while there is no vault.
+        var vaultCatalog: ((String?) -> VaultCatalogState?)?
     }
 
     /// F7.5: the app's approval queue, what ⌘K lists from every window, and the hook that drops approvals of panes
@@ -311,6 +313,12 @@ final class TilingController {
         }
     }
 
+    /// The focused pane's folder; nil without a pane.
+    private var focusedDirectory: String? {
+        guard let pane = set.active.focusedPane else { return nil }
+        return set.active.panes.first { $0.id == pane }?.workingDirectory.path
+    }
+
     /// The focused pane's project for the secret rules; nil without a pane.
     private var secretsProject: String? {
         guard let guards = deps.agents.guards, let pane = set.active.focusedPane,
@@ -400,6 +408,7 @@ final class TilingController {
         state.pendingReviews = deps.agents.guards?.reviewEntries() ?? []
         state.secretsProject = secretsProjectState()
         state.rememberedApprovals = rememberedState()
+        state.vault = deps.agents.vaultCatalog?(focusedDirectory)
         state.updates = UpdatesAvailability(deps.updates)
         state.projects = projectsOffered
         return state
@@ -497,7 +506,7 @@ final class TilingController {
             onAppCommand?(command)
             return
         }
-        if Self.viewCommands.contains(command) {
+        if Self.viewCommands.contains(command) || command.reassignedVaultProject != nil {
             onViewCommand?(command)
             return
         }
@@ -537,6 +546,8 @@ final class TilingController {
         .processesToggle, .portsToggle, .processesStop, .processesLowerPriority, .processesTree, .processesSort,
         // F9: the timeline.
         .timelineToggle, .timelineSearch, .timelineCopy, .timelineCopyCall,
+        // F11: the secrets vault's panel and recovery copy.
+        .vaultToggle, .vaultClose, .vaultExport, .vaultImport,
     ]
 
     private func action(for command: CommandID) -> (() -> Void)? {

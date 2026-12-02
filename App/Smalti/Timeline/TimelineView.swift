@@ -251,7 +251,7 @@ private final class TimelineHeader: NSView {
 
 /// A header chip: the accent's ring and glow when it is the view shown. Not a button: its chord is the way in.
 @MainActor
-private final class TimelineChip: NSView {
+final class TimelineChip: NSView {
     private let theme: Theme
     private let title: NSTextField
 

@@ -44,6 +44,19 @@ struct ResolveSecretsTests {
         #expect(grant.values == ["DATABASE_URL": Array("postgres://u:pw@h/db".utf8)])
     }
 
+    /// The audit names the pane as the panel shows it ("api · 1"), not by an id that means nothing after a restart.
+    @Test func theAuditNamesThePaneByItsLabel() async throws {
+        let (resolve, session) = subject()
+        try await seed(session, ["smalti://default/A": "value-a"])
+        var labelled = request(["A": "smalti://default/A"])
+        labelled.paneLabel = "api · 1"
+
+        let grant = try await resolve.resolve(labelled, reason: "r").get()
+        resolve.finish(grant, end: VaultRunEnd(exitStatus: 0, signal: nil, replacements: 0))
+
+        #expect(audit.all.last?.pane == "api · 1")
+    }
+
     @Test func disabledRefusesWithoutTouchID() async {
         let (resolve, _) = subject(enabled: false)
 

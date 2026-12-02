@@ -83,7 +83,7 @@ private struct Rows {
             .timelineToggle, .timelineSearch, .timelineCopy, .timelineCopyCall, .editorOpenBeside,
             .editorOpenLastEdited, .claudeIntegrationInstall, .claudeIntegrationUninstall,
             .guardApprove, .guardApproveAlways, .guardReject, .secretsProtect, .secretsUnprotect,
-        ].map(titled)
+        ].map(titled) + CommandID.vault.map(titled)
     }
 
     /// zsh's keys in Smalti's panes (F4): not Smalti chords, so they are fixed text.

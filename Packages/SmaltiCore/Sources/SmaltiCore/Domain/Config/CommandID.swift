@@ -79,6 +79,23 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
     /// F9: what acts only while the timeline is open.
     public static let timelineContextual: Set<CommandID> = [timelineCopyCall]
     public static let timeline: [CommandID] = [timelineToggle, timelineSearch, timelineCopy, timelineCopyCall]
+    // F11: the secrets vault. Reassigning moves a missing project's secrets to the focused pane's project.
+    public static let vaultToggle = CommandID(rawValue: "vault.toggle")
+    public static let vaultClose = CommandID(rawValue: "vault.close")
+    public static let vaultExport = CommandID(rawValue: "vault.export")
+    public static let vaultImport = CommandID(rawValue: "vault.import")
+    public static let vault: [CommandID] = [vaultToggle, vaultClose, vaultExport, vaultImport]
+    private static let vaultReassignPrefix = "vault.reassign."
+
+    public static func vaultReassign(_ project: ProjectKey) -> CommandID {
+        CommandID(rawValue: vaultReassignPrefix + project.path)
+    }
+
+    /// The missing project a reassign command moves, nil for any other command.
+    public var reassignedVaultProject: ProjectKey? {
+        guard rawValue.hasPrefix(Self.vaultReassignPrefix) else { return nil }
+        return ProjectKey(path: String(rawValue.dropFirst(Self.vaultReassignPrefix.count)))
+    }
     /// F8.5: ⌘O, the recent projects; and writing the repo's `.smalti/layout.json`.
     public static let projectRecent = CommandID(rawValue: "project.recent")
     public static let projectSave = CommandID(rawValue: "project.save")
@@ -290,6 +307,7 @@ public struct CommandID: Hashable, Sendable, RawRepresentable {
         + [previewQuickLook, updatesCheck, updatesAutomatic, helpDocs, appSupport, helpWelcome, helpPrivacy]
         + processes
         + timeline
+        + vault
         + NumberedShortcuts.range.map { paneFocus($0) } + NumberedShortcuts.range.map { workspace($0) }
         + Direction.allCases.flatMap { [paneFocus($0), paneSwap($0), paneResize($0)] }
 }

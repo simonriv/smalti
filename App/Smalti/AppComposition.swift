@@ -54,6 +54,7 @@ final class AppComposition {
     private var stateDirectoryForTests: String?
     private var telemetry: UnixSocketTelemetry?
     private var vault: VaultCoordinator?
+    private var vaultPanel: VaultPanelController.Dependencies?
     private var vaultSleep: VaultLockObserver?
     private var observatory: ObservatoryRefresher?
     private var input: InputCoordinator?
@@ -391,6 +392,7 @@ final class AppComposition {
             notifier: dependencies.agents.notifier, integrations: dependencies.agents.integrations,
             isAppActive: { [weak visibility] in visibility?.isSeen ?? false })
         agents.guards = dependencies.agents.guards
+        agents.vaultCatalog = dependencies.agents.vaultCatalog
         let controller = TilingController(dependencies.with(agents: agents), initial: initial)
         controller.promptHeader = { [weak self] pane in self?.promptHeader?(pane) }
         return (controller, visibility)
@@ -900,7 +902,15 @@ final class AppComposition {
             imageFiles: ImageIOImageFiles(),
             lastCommand: { [weak self] pane in await self?.input?.lastCommand(in: pane) },
             processes: processesServices(engine),
-            timeline: timelineServices())
+            timeline: timelineServices(), vault: vaultServices())
+    }
+
+    /// F11: one set of vault use cases for every window; each window's panel follows its own focused pane.
+    private func vaultServices() -> VaultWindowServices {
+        VaultWindowServices(
+            make: { [weak self] in self?.vaultPanel },
+            target: { [weak self] workspace in self?.vaultTarget(workspace) },
+            close: { [weak self] in self?.vault?.close() })
     }
 
     /// F9: each window gets its own timeline use cases; they read only while its timeline is open.
@@ -1248,8 +1258,9 @@ final class AppComposition {
             settings: startup.initial.config.vault, now: { .now },
             didRead: { [weak self] vault in self?.vault?.vaultRead(vault, fingerprints: fingerprints) })
         let initialSettings = startup.initial.config.vault
+        let audit = FileVaultAudit(file: directory.appending(path: "audit.jsonl"), now: { .now })
         let resolve = ResolveSecrets(
-            session: session, audit: FileVaultAudit(file: directory.appending(path: "audit.jsonl"), now: { .now }),
+            session: session, audit: audit,
             settings: { [weak self] in self?.controller?.config.vault ?? initialSettings }, now: { .now })
         let trees = FileTreeFiles()
         let coordinator = VaultCoordinator(
@@ -1259,7 +1270,15 @@ final class AppComposition {
         coordinator.onRunsChanged = { [weak self] panes in
             self?.compositions.forEach { $0.controller.showVaultRuns(panes) }
         }
+        coordinator.onClosed = { [weak self] in self?.compositions.forEach { $0.vaultClosed() } }
         vault = coordinator
+        vaultPanel = VaultPanelController.Dependencies(
+            manage: ManageSecrets(session: session, now: { .now }), session: session,
+            recovery: RecoveryCopy(session: session, cipher: PassphraseRecovery()), audit: audit,
+            missing: { [weak self, weak coordinator] in
+                guard let self, let coordinator else { return [] }
+                return missingProjects(coordinator.projectCounts)
+            }, recoveryFiles: VaultRecoveryFiles())
         if settings.isScreenLockedAtLaunch { session.screenLocked(true) }
         vaultSleep = VaultLockObserver { [weak coordinator] in coordinator?.close() }
         seedVault(session, settings: settings)
@@ -1318,6 +1337,35 @@ final class AppComposition {
         #endif
     }
 
+    /// The vault's projects whose folder is gone, named with `~`.
+    private func missingProjects(_ counts: [ProjectKey: Int]) -> [MissingVaultProject] {
+        counts.filter { !Self.folderExists($0.key.path) }.sorted { $0.key < $1.key }.map {
+            MissingVaultProject(key: $0.key, path: displayPath($0.key.path), count: $0.value)
+        }
+    }
+
+    private static func folderExists(_ path: String) -> Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    private func displayPath(_ path: String) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
+        guard let folder = try? WorkingDirectory(path: path), let user = try? WorkingDirectory(path: home) else {
+            return path
+        }
+        return folder.abbreviated(home: user)
+    }
+
+    /// The vault project of a workspace's focused pane.
+    private func vaultTarget(_ workspace: Workspace) -> VaultPanelController.Target? {
+        guard let vault, let pane = workspace.focusedPane,
+            let directory = workspace.panes.first(where: { $0.id == pane })?.workingDirectory.path
+        else { return nil }
+        let project = vault.project(of: directory)
+        return VaultPanelController.Target(project: project, displayPath: displayPath(project.path))
+    }
+
     private func vaultPane(_ pane: PaneID) -> VaultCoordinator.Pane? {
         guard let workspace = workspace(containing: pane), let index = workspace.index(of: pane),
             let found = workspace.panes.first(where: { $0.id == pane })
@@ -1372,6 +1420,9 @@ final class AppComposition {
             reviewEntries: { [weak self] in self?.reviewEntries() ?? [] },
             reviewOf: { [weak self] pane in self?.review(of: pane) },
             hasReviewEditor: { [weak self] in self?.reviewCoordinator?.hasEditor ?? true })
+        agents.vaultCatalog = { [weak self] directory in
+            self?.vault?.catalog(directory: directory, exists: Self.folderExists)
+        }
         return agents
     }
 

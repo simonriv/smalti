@@ -7,6 +7,13 @@ public struct SecretSummary: Equatable, Sendable {
     public let lastUsedAt: Date?
     /// At least `SecretVariants.minimumLength` bytes: the filter and the masker can find it.
     public let isMaskable: Bool
+
+    public init(reference: SecretReference, changedAt: Date, lastUsedAt: Date?, isMaskable: Bool) {
+        self.reference = reference
+        self.changedAt = changedAt
+        self.lastUsedAt = lastUsedAt
+        self.isMaskable = isMaskable
+    }
 }
 
 /// The vault panel's actions (spec F11). Revealing asks for its own Touch ID even while the vault is open.

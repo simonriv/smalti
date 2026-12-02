@@ -2,7 +2,7 @@
 /// the user chooses, is how a vault survives a lost Mac or a new macOS. Restoring merges: the newer value wins.
 @MainActor
 public final class RecoveryCopy {
-    public static let minimumPassphraseLength = 12
+    public nonisolated static let minimumPassphraseLength = 12
 
     private let session: VaultSession
     private let cipher: any RecoveryCipher

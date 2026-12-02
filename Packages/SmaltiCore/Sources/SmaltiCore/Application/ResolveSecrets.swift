@@ -9,6 +9,8 @@ public struct VaultRequest: Sendable {
     public let program: String
     public let arguments: [String]
     public let hasAgent: Bool
+    /// The pane as the panel names it ("api · 1"): the audit keeps it, an id would mean nothing after a restart.
+    public var paneLabel: String?
 
     public init(
         pane: PaneID?, project: ProjectKey, references: [String: SecretReference], program: String,
@@ -95,7 +97,8 @@ public final class ResolveSecrets {
         let shown = masker.feed(Array(request.arguments.joined(separator: " ").utf8)) + masker.finish()
         return VaultAuditEntry(
             id: UUID(), date: now(), project: request.project,
-            references: Set(request.references.values.map(\.text)).sorted(), pane: request.pane?.description,
+            references: Set(request.references.values.map(\.text)).sorted(),
+            pane: request.paneLabel ?? request.pane?.description,
             program: request.program, arguments: CommandRedaction.redacted(String(decoding: shown, as: UTF8.self)),
             hasAgent: request.hasAgent, outcome: outcome)
     }
