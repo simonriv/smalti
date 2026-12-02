@@ -18,6 +18,13 @@ public struct ReviewTexts: Sendable, Equatable {
     public let unreadableDraft: TextTemplate
     public let noBase: TextTemplate
     public let help: String
+    /// Neovim's review script: a binary file, the comment field's title, the approve confirmation and its yes key,
+    /// and what it says when Smalti did not take the decision.
+    public let binaryLabel: String
+    public let commentTitle: String
+    public let confirmApprove: PluralText
+    public let yesKey: String
+    public let sendFailed: String
 
     public static let spanish = ReviewTexts(
         prompt:
@@ -40,7 +47,12 @@ public struct ReviewTexts: Sendable, Equatable {
         noEditor: "No hay Neovim 0.10 o posterior: decide con ⌘⇧↩ o ⌘⇧⎋.",
         unreadableDraft: "No se pudieron leer los comentarios ({reason}): se rechazó sin ellos.",
         noBase: "No existe ninguna rama base ({branches}).",
-        help: "Tab archivo · ]c cambio · c comentar · x borrar · e editar · S enviar · A aprobar · q cerrar · ? ayuda")
+        help: "Tab archivo · ]c cambio · c comentar · x borrar · e editar · S enviar · A aprobar · q cerrar · ? ayuda",
+        binaryLabel: "binario", commentTitle: "Comentario (Enter guarda, Esc cancela)",
+        confirmApprove: PluralText(
+            one: "Hay {count} comentario sin enviar. ¿Aprobar de todas formas? (s/n)",
+            other: "Hay {count} comentarios sin enviar. ¿Aprobar de todas formas? (s/n)"),
+        yesKey: "s", sendFailed: "Smalti no recibió la decisión: inténtalo de nuevo.")
 
     public static let english = ReviewTexts(
         prompt:
@@ -63,5 +75,10 @@ public struct ReviewTexts: Sendable, Equatable {
         noEditor: "Neovim 0.10 or later is not available: decide with ⌘⇧↩ or ⌘⇧⎋.",
         unreadableDraft: "The comments could not be read ({reason}): rejected without them.",
         noBase: "None of the base branches exists ({branches}).",
-        help: "Tab file · ]c change · c comment · x delete · e edit · S send · A approve · q close · ? help")
+        help: "Tab file · ]c change · c comment · x delete · e edit · S send · A approve · q close · ? help",
+        binaryLabel: "binary", commentTitle: "Comment (Enter saves, Esc cancels)",
+        confirmApprove: PluralText(
+            one: "{count} comment is not sent. Approve anyway? (y/n)",
+            other: "{count} comments are not sent. Approve anyway? (y/n)"),
+        yesKey: "y", sendFailed: "Smalti did not get the decision: try again.")
 }

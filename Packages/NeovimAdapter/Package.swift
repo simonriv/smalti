@@ -13,7 +13,9 @@ let package = Package(
     targets: [
         .target(
             name: "NeovimAdapter",
-            dependencies: [.product(name: "SmaltiCore", package: "SmaltiCore")]),
+            dependencies: [.product(name: "SmaltiCore", package: "SmaltiCore")],
+            // F10: Neovim's review mode, run with `nvim --clean -u`.
+            resources: [.copy("Review/review.lua")]),
         .testTarget(
             name: "NeovimAdapterTests",
             dependencies: [

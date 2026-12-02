@@ -1,0 +1,112 @@
+import Foundation
+import SmaltiCore
+
+/// What Neovim's review script reads at start (spec F10), from the file `SMALTI_REVIEW_MANIFEST` names.
+public struct ReviewManifest: Codable, Equatable, Sendable {
+    /// Colors from the active theme's tokens, as `#RRGGBB`.
+    public struct Colors: Codable, Equatable, Sendable {
+        public let accent: String
+        public let added: String
+        public let deleted: String
+        public let changed: String
+        public let text: String
+        public let muted: String
+
+        public init(accent: String, added: String, deleted: String, changed: String, text: String, muted: String) {
+            self.accent = accent
+            self.added = added
+            self.deleted = deleted
+            self.changed = changed
+            self.text = text
+            self.muted = muted
+        }
+    }
+
+    /// The interface words the script shows, in the app's language.
+    public struct Strings: Codable, Equatable, Sendable {
+        public let help: String
+        public let binary: String
+        public let commentTitle: String
+        public let confirmApproveOne: String
+        public let confirmApproveOther: String
+        public let yesKey: String
+        public let sendFailed: String
+        public let uncommitted: String?
+    }
+
+    public let id: String
+    public let root: String
+    public let base: String
+    public let baseBranch: String
+    public let head: String
+    public let headBranch: String
+    public let files: [ChangedFile]
+    public let uncommitted: Int
+    public let draft: String
+    public let cli: String
+    public let strings: Strings
+    public let colors: Colors
+
+    public init(id: UUID, changeSet: ReviewChangeSet, draft: String, cli: String, texts: ReviewTexts, colors: Colors) {
+        self.id = id.uuidString
+        root = changeSet.root
+        base = changeSet.baseRevision
+        baseBranch = changeSet.baseBranch
+        head = changeSet.headRevision
+        headBranch = changeSet.headBranch
+        files = changeSet.files
+        uncommitted = changeSet.uncommittedCount
+        self.draft = draft
+        self.cli = cli
+        strings = Strings(
+            help: texts.help, binary: texts.binaryLabel, commentTitle: texts.commentTitle,
+            confirmApproveOne: texts.confirmApprove.one.raw, confirmApproveOther: texts.confirmApprove.other.raw,
+            yesKey: texts.yesKey, sendFailed: texts.sendFailed,
+            uncommitted: changeSet.uncommittedCount > 0 ? texts.uncommitted(changeSet.uncommittedCount) : nil)
+        self.colors = colors
+    }
+}
+
+/// How the review pane starts (spec F10): Smalti's own script on a clean Neovim (no user config, no shada), never
+/// `~/.config/nvim`.
+public enum ReviewLaunch {
+    public static let minimumVersion = (major: 0, minor: 10)
+
+    /// The bundled `review.lua`; nil only if the package resources are missing.
+    public static var scriptPath: String? {
+        Bundle.module.url(forResource: "review", withExtension: "lua")?.path(percentEncoded: false)
+    }
+
+    public static func write(_ manifest: ReviewManifest, to path: String) throws(EditorError) {
+        let url = URL(filePath: path)
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(manifest).write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        } catch {
+            throw .manifestUnwritable(path: path, reason: error.localizedDescription)
+        }
+    }
+
+    /// The pane's command line; every path is single-quoted for the shell.
+    public static func command(nvim: String, socket: String, manifestPath: String) -> String {
+        let script = scriptPath ?? "review.lua"
+        return
+            "SMALTI_REVIEW_MANIFEST=\(quoted(manifestPath)) \(quoted(nvim)) --clean -i NONE --listen \(quoted(socket))"
+            + " -u \(quoted(script))"
+    }
+
+    /// Whether `nvim --version` names 0.10 or later.
+    public static func isSupported(versionOutput: String) -> Bool {
+        guard let line = versionOutput.split(separator: "\n").first, line.hasPrefix("NVIM v") else { return false }
+        let numbers = line.dropFirst("NVIM v".count).split(separator: ".").prefix(2).compactMap { Int($0) }
+        guard numbers.count == 2 else { return false }
+        return (numbers[0], numbers[1]) >= minimumVersion
+    }
+
+    private static func quoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
+    }
+}
