@@ -604,24 +604,24 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] `docs/plans/F11-baul.md`
 
 #### Bloque 1 · Dominio
-- [ ] T1 · Vocabulario y `[vault]`
-- [ ] T2 · `EnvFile` y el plan de migración
-- [ ] T3 · Filtro en streaming y huellas
-- [ ] T4 · Proyecto, sesión del baúl y resolver
-- [ ] T5 · Migrar, gestionar, recuperar, textos y guardia
+- [x] T1 · Vocabulario y `[vault]`
+- [x] T2 · `EnvFile` y el plan de migración
+- [x] T3 · Filtro en streaming y huellas
+- [x] T4 · Proyecto, sesión del baúl y resolver
+- [x] T5 · Migrar, gestionar, recuperar, textos y guardia
 #### Bloque 2 · Adaptadores y CLI
-- [ ] T6 · `SecureEnclaveVaultAdapter`
-- [ ] T7 · Auditoría en disco
-- [ ] T8 · Petición `vault` y verificación del que llama
-- [ ] T9 · `smalti run`
-- [ ] Revisión intermedia 1 + mutación
+- [x] T6 · `SecureEnclaveVaultAdapter`
+- [x] T7 · Auditoría en disco
+- [x] T8 · Petición `vault` y verificación del que llama
+- [x] T9 · `smalti run`
+- [x] Revisión intermedia 1 (1 crítico, 5 importantes, 4 menores, corregidos) + mutación 88,1 %
 #### Bloque 3 · App
-- [ ] T10 · Maqueta
-- [ ] T11 · Composición, Touch ID y respuestas al CLI
-- [ ] T12 · Panel del baúl y ⌘K
-- [ ] T13 · Migración desde ⌘K
-- [ ] T14 · Enmascarar lo guardado, ayuda y textos
-- [ ] Revisión intermedia 2 + regresión + mutación
+- [x] T10 · Maqueta
+- [x] T11 · Composición, Touch ID y respuestas al CLI
+- [x] T12 · Panel del baúl y ⌘K
+- [x] T13 · Migración desde ⌘K
+- [x] T14 · Enmascarar lo guardado, ayuda y textos
+- [x] Revisión intermedia 2 (5 importantes, 6 menores y 2 huecos de C1/C9, corregidos) + regresión 85/85 + mutación 89,3 %
 #### Bloque 4 · Cierre
-- [ ] T15 · Checklist, mediciones, revisión final, mutación de cierre
-- [ ] T16 · 0.11.0
+- [x] T15 · Checklist (`docs/specs/F11-checklist.md`), capturas, C6 0,27 ms, GPU en reposo 1,5 %, revisión final (2 críticos, 2 importantes, 7 menores; corregidos los críticos, los importantes y 3 menores), mutación de cierre 100 %
+- [ ] T16 · 0.11.0 (notas en `docs/releases/v0.11.0.md`), PRs, release y despliegue
