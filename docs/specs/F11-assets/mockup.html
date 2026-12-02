@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Baúl de secretos</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<!--
+  Maqueta de F11 (Baúl de secretos), en la línea del timeline de F9 (panel lateral), de Paleta.dc.html (lista y
+  confirmación) y de la aprobación de F7.5, con los tokens de docs/design/README.md.
+  Tableros: ?view=panel|migrate|audit|empty|locked&lang=es|en. Capturas con Chrome sin interfaz.
+-->
+<style>
+  :root{--accent:#7aa2f7;--ring:#7aa2f780;--glow:#7aa2f722;--text:#d7dae0;--title:#e6e9ef;--muted:#8b919c;--soft:#aeb3bd;
+        --green:#9ece6a;--amber:#e0af68;--red:#f7768e;--stopped:#6b717c;--cyan:#7dcfff;--purple:#bb9af7;--ghost:#5f6672;
+        --panel:rgba(6,7,10,0.34)}
+  body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--text)}
+  .mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+  .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+  .lbl{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+  .kbd{font-family:'JetBrains Mono',monospace;font-size:10.5px;padding:2px 6px;border-radius:5px;border:1px solid rgba(255,255,255,0.12);color:var(--soft);background:rgba(255,255,255,0.04);white-space:nowrap}
+  .desk{width:1440px;height:900px;position:relative;overflow:hidden;background-color:#0b0d12;
+    background-image:radial-gradient(circle at 16% 20%,#284766 0,rgba(40,71,102,0) 38%),radial-gradient(circle at 84% 80%,#563663 0,rgba(86,54,99,0) 42%),radial-gradient(circle at 72% 12%,#1d5a55 0,rgba(29,90,85,0) 34%),radial-gradient(circle at 30% 92%,#5a4a2a 0,rgba(90,74,42,0) 30%)}
+  .win{position:absolute;left:56px;top:40px;width:1328px;height:820px;border-radius:16px;border:1px solid rgba(255,255,255,0.09);box-shadow:0 30px 90px rgba(0,0,0,0.5);
+    background:rgba(13,15,21,0.62);backdrop-filter:blur(28px) saturate(150%);display:flex;flex-direction:column;overflow:hidden}
+  .strip{height:40px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px 0 86px;border-bottom:1px solid rgba(255,255,255,0.05);font-size:12px}
+  .ws{height:24px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:7px;color:#9aa0ab}
+  .ws.on{background:rgba(255,255,255,0.06);color:var(--title)}
+  .area{flex:1;min-height:0;position:relative;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pane{border-radius:11px;background:var(--panel);border:1px solid rgba(255,255,255,0.07);display:flex;flex-direction:column;overflow:hidden;min-width:0;position:relative}
+  .pane.on{border-color:var(--ring);box-shadow:0 0 0 3px var(--glow)}
+  .phead{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;color:var(--soft);border-bottom:1px solid rgba(255,255,255,0.05)}
+  .term{flex:1;padding:10px 14px;font:12.5px/1.62 'JetBrains Mono',monospace;color:#c0c4cc;white-space:pre;overflow:hidden}
+  .status{height:28px;flex:none;display:flex;align-items:center;gap:14px;padding:0 16px;border-top:1px solid rgba(255,255,255,0.05);font-size:11.5px;color:var(--muted)}
+  .dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+  .dot.working{background:var(--green)}.dot.waiting{background:var(--amber)}.dot.error{background:var(--red)}
+  .dot.idle{border:1.5px solid var(--stopped);box-sizing:border-box}
+  .lock{display:inline-flex;align-items:center;gap:5px;color:var(--soft);font-size:11.5px}
+  .lock svg{width:11px;height:12px;flex:none}
+  /* Panel del baúl */
+  .vp{position:absolute;top:10px;right:10px;bottom:10px;width:480px;border-radius:12px;background:rgba(15,17,23,0.97);
+      border:1px solid rgba(255,255,255,0.09);box-shadow:-18px 0 50px rgba(0,0,0,0.38);display:flex;flex-direction:column;overflow:hidden}
+  .vhead{height:40px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 14px;border-bottom:1px solid rgba(255,255,255,0.05)}
+  .chip{height:24px;padding:0 8px;border-radius:7px;border:1px solid transparent;color:#9aa0ab;font:500 11.5px Inter,sans-serif;display:flex;align-items:center;gap:6px}
+  .chip.on{border-color:var(--ring);background:var(--glow);color:var(--title)}
+  .chip .kbd{padding:1px 4px;font-size:10px}
+  .proj{flex:none;padding:10px 14px;display:flex;flex-direction:column;gap:3px;border-bottom:1px solid rgba(255,255,255,0.05)}
+  .list{flex:1;min-height:0;overflow:hidden;padding:4px 0}
+  .env{padding:10px 14px 4px;display:flex;align-items:center;gap:8px}
+  .env .n{margin-left:auto;font-size:10.5px;color:var(--muted)}
+  .sec{display:flex;align-items:center;gap:10px;min-height:34px;padding:5px 14px 5px 16px;font-size:12px}
+  .sec.sel{background:var(--glow);box-shadow:inset 2px 0 0 var(--accent)}
+  .sec .name{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--title);flex:none}
+  .sec .val{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sec .val.shown{color:var(--soft)}
+  .sec .when{font-size:11px;color:var(--muted);flex:none;text-align:right;line-height:1.4}
+  .warn{color:var(--amber);font-size:11px;display:flex;align-items:center;gap:5px}
+  .add{display:flex;align-items:center;gap:8px;height:30px;padding:0 14px 0 16px;font-size:12px;color:var(--ghost)}
+  .foot{height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;border-top:1px solid rgba(255,255,255,0.05);font-size:11px;color:var(--muted);white-space:nowrap}
+  .foot span{display:flex;align-items:center;gap:5px}
+  .notice{margin-left:auto;color:var(--soft)}
+  .banner{flex:none;margin:8px 12px 2px;border-radius:8px;border:1px solid rgba(255,255,255,0.09);background:rgba(255,255,255,0.035);padding:8px 10px;font-size:11.5px;color:var(--soft);line-height:1.5;display:flex;gap:8px}
+  .empty{flex:1;display:flex;flex-direction:column;gap:10px;padding:26px 22px}
+  .row{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;border-radius:7px;font-size:12px}
+  .row.sel{background:var(--glow);box-shadow:inset 2px 0 0 var(--accent)}
+  /* Auditoría */
+  .au{padding:8px 14px 8px 16px;display:flex;flex-direction:column;gap:3px;border-bottom:1px solid rgba(255,255,255,0.04);font-size:12px}
+  .au.sel{background:var(--glow);box-shadow:inset 2px 0 0 var(--accent)}
+  .au .top{display:flex;align-items:center;gap:8px}
+  .au .prog{font-family:'JetBrains Mono',monospace;color:var(--title);font-size:11.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .au .t{font-family:'JetBrains Mono',monospace;font-size:10.5px;color:var(--muted);flex:none}
+  .au .meta{font-size:11px;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap}
+  .au .names{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--soft)}
+  .tag{height:18px;padding:0 6px;border-radius:5px;background:rgba(255,255,255,0.05);color:var(--soft);font-size:10.5px;display:inline-flex;align-items:center;gap:4px}
+  /* Confirmación de migración (tarjeta de F7.5 y F8.5) */
+  .scrim{position:absolute;inset:0;background:rgba(5,6,9,0.30)}
+  .card{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:560px;border-radius:12px;background:rgba(15,17,23,0.94);
+        border:1px solid rgba(255,255,255,0.10);box-shadow:0 18px 50px rgba(0,0,0,0.5);overflow:hidden}
+  .card .hd{padding:12px 14px 8px;display:flex;flex-direction:column;gap:3px}
+  .card .lst{padding:2px 0 6px}
+  .mv{display:flex;align-items:center;gap:10px;height:28px;padding:0 14px 0 16px;font-size:12px}
+  .mv.sel{background:var(--glow);box-shadow:inset 2px 0 0 var(--accent)}
+  .box{width:13px;height:13px;border-radius:3px;border:1.5px solid var(--soft);box-sizing:border-box;flex:none;display:flex;align-items:center;justify-content:center;font-size:9px;color:#0f1117}
+  .box.on{background:var(--accent);border-color:var(--accent)}
+  .mv .name{font-family:'JetBrains Mono',monospace;color:var(--title)}
+  .mv.off .name{color:var(--muted);text-decoration:line-through}
+  .mv .ref{margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted)}
+  .note{margin:0 12px 8px;border-radius:8px;padding:7px 10px;font-size:11.5px;line-height:1.5;display:flex;gap:8px;color:var(--soft);background:rgba(255,255,255,0.035);border:1px solid rgba(255,255,255,0.07)}
+  .note.amber{border-color:rgba(224,175,104,0.45);background:rgba(224,175,104,0.07)}
+  /* Diálogo de Touch ID del sistema (lo dibuja macOS; aquí solo para ver el motivo) */
+  .sys{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:300px;border-radius:14px;background:rgba(40,42,48,0.96);
+       border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 70px rgba(0,0,0,0.6);padding:20px 18px 14px;text-align:center;font-family:-apple-system,'SF Pro Text',Inter,sans-serif}
+  .sys .fp{width:44px;height:44px;margin:0 auto 10px;border-radius:50%;border:2px solid #ff5a5f;display:flex;align-items:center;justify-content:center;color:#ff5a5f;font-size:22px}
+  .sys .b{display:flex;gap:8px;margin-top:14px}
+  .sys .b span{flex:1;height:26px;border-radius:7px;background:rgba(255,255,255,0.10);font-size:12.5px;display:flex;align-items:center;justify-content:center;color:#eee}
+  .sysnote{position:absolute;left:50%;top:calc(50% + 118px);transform:translateX(-50%);font-size:11px;color:var(--muted);white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const params = new URLSearchParams(location.search);
+const view = params.get('view') || 'panel';
+const lang = params.get('lang') || 'es';
+document.documentElement.lang = lang;
+
+const T = {
+  es: {
+    title: 'Baúl de secretos', secrets: 'Secretos', audit: 'Auditoría',
+    project: 'acme', path: '~/dev/acme · repo principal y sus worktrees',
+    open: 'Abierto · se cierra en 8 min', closed: 'Cerrado', count: '7 secretos',
+    changed: 'cambiado', used: 'usado', never: 'sin usar',
+    d3: 'hace 3 días', m2: 'hace 2 min', h1: 'hace 1 h', w2: 'hace 2 sem', today: 'hoy 9:12',
+    hides: 'se oculta en 8 s', tooShort: 'demasiado corto para enmascararlo en la salida',
+    addIn: 'Añadir en {env}', missingProject: 'Otros proyectos',
+    gone: '~/old/shop · no encontrado', goneHint: '⌘K «Reasignar a acme…»', goneN: '3 secretos',
+    keys: [['↵', 'cambiar'], ['espacio', 'revelar'], ['⌘C', 'copiar'], ['⌘⌫', 'borrar'], ['⇥', 'auditoría'], ['esc', 'cerrar']],
+    copied: 'Copiado · se borra en 30 s',
+    // Auditoría
+    auditScope: 'acme · últimos 90 días', auditCount: '214 lanzamientos · 2 denegados',
+    agent: 'agente', person: 'persona', exit: 'salida', filtered: 'enmascarado', times: 'veces',
+    denied: 'denegado: no es el smalti de Smalti', cancelled: 'Touch ID cancelado',
+    auditKeys: [['↑↓', 'elegir'], ['⌘C', 'copiar fila'], ['⇥', 'secretos'], ['esc', 'cerrar']],
+    // Vacío
+    emptyTitle: 'acme no tiene secretos en el baúl',
+    emptyBody: 'Migra un <span class="mono">.env</span>: los valores pasan al baúl y el archivo se queda con referencias <span class="mono">smalti://…</span>. Después, <span class="mono">smalti run -- npm test</span> los inyecta solo a ese proceso y los enmascara en su salida.',
+    found: 'Archivos de acme', f1: 'Migrar .env al baúl', f1m: '6 variables · default',
+    f2: 'Migrar .env.production al baúl', f2m: '4 variables · production',
+    f3: '.env.example', f3m: 'plantilla · no se migra',
+    emptyKeys: [['↑↓', 'elegir'], ['↵', 'migrar'], ['↵ en la fila vacía', 'añadir'], ['esc', 'cerrar']],
+    // Migración
+    mTitle: 'Migrar <span class="mono">.env</span> al baúl', mSub: '~/dev/acme · 6 variables · entorno <b style="color:var(--title);font-weight:600">default</b>',
+    mKeep: 'se queda en el archivo',
+    git: 'Este archivo está en el historial de git: los valores siguen en .git. Cambia esas credenciales.',
+    expansion: 'DATABASE_URL_POOL usa $VARIABLE y se queda en el archivo.',
+    short: 'PIN es demasiado corto para enmascararlo en la salida.',
+    mKeys: [['↵', 'migrar con Touch ID'], ['espacio', 'excluir'], ['⇥', 'entorno'], ['esc', 'cancelar']],
+    // Cerrado
+    lockedTitle: 'El baúl está cerrado',
+    lockedBody: 'Los nombres y los valores están cifrados con una llave de la Secure Enclave de este Mac. Se abre con Touch ID (o la contraseña del Mac) y se cierra a los 10 min, al bloquear la pantalla o al dormir el Mac.',
+    lockedKeys: [['↵', 'abrir con Touch ID'], ['esc', 'cerrar']],
+    sysTitle: 'Smalti', sysReason: 'Smalti quiere usar 2 secretos de acme en el panel api · 1.',
+    sysPwd: 'Usar contraseña…', sysCancel: 'Cancelar', sysNote: 'Diálogo del sistema: solo el motivo es de Smalti',
+    // Paneles
+    wsA: 'acme', wsB: 'site', run: 'smalti run', statusR: '⇧⌘B baúl',
+    statusL: 'api · 1 · Claude Code trabajando',
+  },
+  en: {
+    title: 'Secrets Vault', secrets: 'Secrets', audit: 'Audit',
+    project: 'acme', path: '~/dev/acme · main repository and its worktrees',
+    open: 'Open · closes in 8 min', closed: 'Closed', count: '7 secrets',
+    changed: 'changed', used: 'used', never: 'never used',
+    d3: '3 days ago', m2: '2 min ago', h1: '1 h ago', w2: '2 wk ago', today: 'today 9:12 AM',
+    hides: 'hides in 8 s', tooShort: 'too short to be masked in the output',
+    addIn: 'Add to {env}', missingProject: 'Other projects',
+    gone: '~/old/shop · not found', goneHint: '⌘K “Reassign to acme…”', goneN: '3 secrets',
+    keys: [['↵', 'change'], ['space', 'reveal'], ['⌘C', 'copy'], ['⌘⌫', 'delete'], ['⇥', 'audit'], ['esc', 'close']],
+    copied: 'Copied · cleared in 30 s',
+    auditScope: 'acme · last 90 days', auditCount: '214 launches · 2 denied',
+    agent: 'agent', person: 'person', exit: 'exit', filtered: 'masked', times: 'times',
+    denied: 'denied: not Smalti’s smalti', cancelled: 'Touch ID cancelled',
+    auditKeys: [['↑↓', 'choose'], ['⌘C', 'copy row'], ['⇥', 'secrets'], ['esc', 'close']],
+    emptyTitle: 'acme has no secrets in the vault',
+    emptyBody: 'Migrate a <span class="mono">.env</span>: the values move to the vault and the file keeps <span class="mono">smalti://…</span> references. Then <span class="mono">smalti run -- npm test</span> injects them into that process only and masks them in its output.',
+    found: 'Files in acme', f1: 'Migrate .env to the vault', f1m: '6 variables · default',
+    f2: 'Migrate .env.production to the vault', f2m: '4 variables · production',
+    f3: '.env.example', f3m: 'template · not migrated',
+    emptyKeys: [['↑↓', 'choose'], ['↵', 'migrate'], ['↵ on the empty row', 'add'], ['esc', 'close']],
+    mTitle: 'Migrate <span class="mono">.env</span> to the vault', mSub: '~/dev/acme · 6 variables · environment <b style="color:var(--title);font-weight:600">default</b>',
+    mKeep: 'stays in the file',
+    git: 'This file is in git’s history: the values are still in .git. Rotate those credentials.',
+    expansion: 'DATABASE_URL_POOL uses $VARIABLE and stays in the file.',
+    short: 'PIN is too short to be masked in the output.',
+    mKeys: [['↵', 'migrate with Touch ID'], ['space', 'exclude'], ['⇥', 'environment'], ['esc', 'cancel']],
+    lockedTitle: 'The vault is closed',
+    lockedBody: 'Names and values are encrypted with a key in this Mac’s Secure Enclave. It opens with Touch ID (or the Mac’s password) and closes after 10 min, when the screen locks or when the Mac sleeps.',
+    lockedKeys: [['↵', 'open with Touch ID'], ['esc', 'close']],
+    sysTitle: 'Smalti', sysReason: 'Smalti wants to use 2 secrets of acme in the pane api · 1.',
+    sysPwd: 'Use Password…', sysCancel: 'Cancel', sysNote: 'System dialog: only the reason is Smalti’s',
+    wsA: 'acme', wsB: 'site', run: 'smalti run', statusR: '⇧⌘B vault',
+    statusL: 'api · 1 · Claude Code working',
+  },
+}[lang];
+
+const kbd = k => `<span class="kbd">${k}</span>`;
+const foot = (keys, notice) => `<div class="foot">${keys.map(([k, v]) => `<span>${kbd(k)}${v}</span>`).join('')}${notice ? `<span class="notice">${notice}</span>` : ''}</div>`;
+const lockIcon = open => `<svg viewBox="0 0 11 12" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1" y="5.2" width="9" height="6.1" rx="1.4"/><path d="${open ? 'M3.2 5.2V3.6a2.3 2.3 0 0 1 4.5-.6' : 'M3.2 5.2V3.6a2.3 2.3 0 0 1 4.6 0v1.6'}"/></svg>`;
+
+function header(active) {
+  return `<div class="vhead">
+    <span style="font-weight:600;font-size:13px;color:var(--title)">${T.title}</span>
+    <span style="flex:1"></span>
+    <span class="chip ${active === 'secrets' ? 'on' : ''}">${T.secrets} ${kbd('⇧⌘B')}</span>
+    <span class="chip ${active === 'audit' ? 'on' : ''}">${T.audit} ${kbd('⇥')}</span>
+    ${kbd('esc')}
+  </div>`;
+}
+
+function projectInfo(isOpen, extra) {
+  return `<div class="proj">
+    <div style="display:flex;align-items:center;gap:8px">
+      <span style="font-size:13px;color:var(--title);font-weight:600">${T.project}</span>
+      <span class="lock" style="margin-left:auto">${lockIcon(isOpen)}${isOpen ? T.open : T.closed}</span>
+    </div>
+    <div style="font-size:11.5px;color:var(--muted)">${T.path}${extra ? ' · ' + extra : ''}</div>
+  </div>`;
+}
+
+const sec = (name, val, when, opts = {}) => `<div class="sec ${opts.sel ? 'sel' : ''}">
+  <span class="name">${name}</span>
+  <span class="val ${opts.shown ? 'shown' : ''}">${val}</span>
+  <span class="when">${when}</span>
+</div>${opts.warn ? `<div class="sec" style="min-height:0;padding-top:0;padding-bottom:6px"><span class="warn"><span class="dot waiting" style="width:6px;height:6px"></span>${opts.warn}</span></div>` : ''}`;
+const when = (c, u) => `${T.changed} ${c}<br>${u ? T.used + ' ' + u : T.never}`;
+const dots = '••••••••••••';
+
+function panelView() {
+  return `<div class="vp">${header('secrets')}
+    ${projectInfo(true, T.count)}
+    <div class="list">
+      <div class="env"><p class="lbl">default</p><span class="n">4</span></div>
+      ${sec('DATABASE_URL', 'postgres://app:••••••••@db.internal:5432/acme', when(T.d3, T.m2), {sel: true, shown: true})}
+      <div class="sec" style="min-height:0;padding-top:0;padding-bottom:6px;background:var(--glow);box-shadow:inset 2px 0 0 var(--accent)"><span style="font-size:11px;color:var(--muted)">${T.hides}</span></div>
+      ${sec('STRIPE_SECRET_KEY', dots, when(T.d3, T.m2))}
+      ${sec('SESSION_SECRET', dots, when(T.w2, T.h1))}
+      ${sec('PIN', dots, when(T.d3, null), {warn: T.tooShort})}
+      <div class="add">+ ${T.addIn.replace('{env}', 'default')} ${kbd('↵')}</div>
+      <div class="env"><p class="lbl">production</p><span class="n">3</span></div>
+      ${sec('DATABASE_URL', dots, when(T.w2, T.today))}
+      ${sec('STRIPE_SECRET_KEY', dots, when(T.w2, T.today))}
+      ${sec('SENTRY_AUTH_TOKEN', dots, when(T.w2, null))}
+      <div class="env" style="margin-top:6px"><p class="lbl">${T.missingProject}</p></div>
+      <div class="sec"><span class="dot idle"></span><span style="color:var(--soft);flex:1">${T.gone}</span><span class="when">${T.goneN}<br>${T.goneHint}</span></div>
+    </div>
+    ${foot(T.keys)}
+  </div>`;
+}
+
+function auditView() {
+  const row = (t, prog, names, tags, sel) => `<div class="au ${sel ? 'sel' : ''}">
+    <div class="top"><span class="prog">${prog}</span><span class="t">${t}</span></div>
+    <div class="names">${names}</div>
+    <div class="meta">${tags}</div></div>`;
+  const tag = (txt, dot) => `<span class="tag">${dot ? `<span class="dot ${dot}" style="width:6px;height:6px"></span>` : ''}${txt}</span>`;
+  return `<div class="vp">${header('audit')}
+    ${projectInfo(true, T.auditCount)}
+    <div class="list" style="padding:0">
+      ${row('10:58:12', 'npm test -- refund', 'default/DATABASE_URL · default/STRIPE_SECRET_KEY', tag('api · 1') + tag(T.agent + ' · Claude Code') + tag(T.exit + ' 0') + tag(T.filtered + ' 2 ' + T.times), true)}
+      ${row('10:41:03', 'npx prisma migrate deploy', 'default/DATABASE_URL', tag('api · 1') + tag(T.agent + ' · Claude Code') + tag(T.exit + ' 1', 'error') + tag(T.filtered + ' 0 ' + T.times), false)}
+      ${row('10:39:50', 'python3 -c …', '—', tag('web · 2') + tag(T.denied, 'error'), false)}
+      ${row('10:12:44', 'npm run dev', 'default/DATABASE_URL · default/SESSION_SECRET', tag('web · 2') + tag(T.person) + tag(T.exit + ' SIGINT') + tag(T.filtered + ' 0 ' + T.times), false)}
+      ${row('09:12:07', 'npm run build', 'production/DATABASE_URL · production/STRIPE_SECRET_KEY', tag('api · 1') + tag(T.person) + tag(T.exit + ' 0') + tag(T.filtered + ' 0 ' + T.times), false)}
+      ${row('09:11:58', 'npm run build', 'production/DATABASE_URL · production/STRIPE_SECRET_KEY', tag('api · 1') + tag(T.person) + tag(T.cancelled + ' · 77', 'error'), false)}
+    </div>
+    ${foot(T.auditKeys)}
+  </div>`;
+}
+
+function emptyView() {
+  const row = (title, meta, sel, muted) => `<div class="row ${sel ? 'sel' : ''}"><span style="color:${muted ? 'var(--muted)' : 'var(--title)'};flex:1" class="${muted ? 'mono' : ''}">${title}</span><span style="color:var(--muted);font-size:11px;flex:none">${meta}</span></div>`;
+  return `<div class="vp">${header('secrets')}
+    ${projectInfo(true, null)}
+    <div class="empty">
+      <div style="font-size:14px;font-weight:600;color:var(--title)">${T.emptyTitle}</div>
+      <div style="font-size:12px;color:var(--soft);line-height:1.55">${T.emptyBody}</div>
+      <p class="lbl" style="margin-top:14px">${T.found}</p>
+      <div style="display:flex;flex-direction:column;gap:2px;margin:0 -10px">
+        ${row(T.f1, T.f1m, true)}${row(T.f2, T.f2m)}${row(T.f3, T.f3m, false, true)}
+      </div>
+      <div class="add" style="padding:0;margin-top:8px">+ ${T.addIn.replace('{env}', 'default')} ${kbd('↵')}</div>
+    </div>
+    ${foot(T.emptyKeys)}
+  </div>`;
+}
+
+function lockedView() {
+  return `<div class="vp">${header('secrets')}
+    ${projectInfo(false, null)}
+    <div class="empty">
+      <span class="lock" style="color:var(--muted)">${lockIcon(false).replace('<svg', '<svg style="width:20px;height:22px"')}</span>
+      <div style="font-size:14px;font-weight:600;color:var(--title)">${T.lockedTitle}</div>
+      <div style="font-size:12px;color:var(--soft);line-height:1.55">${T.lockedBody}</div>
+    </div>
+    ${foot(T.lockedKeys)}
+  </div>`;
+}
+
+function migrateCard() {
+  const mv = (on, name, ref, sel, note) => `<div class="mv ${sel ? 'sel' : ''} ${on ? '' : 'off'}"><span class="box ${on ? 'on' : ''}">${on ? '✓' : ''}</span><span class="name">${name}</span><span class="ref">${on ? ref : note}</span></div>`;
+  return `<div class="scrim"></div><div class="card">
+    <div class="hd">
+      <div style="display:flex;align-items:center;gap:8px"><span style="font-weight:600;font-size:13px;color:var(--title)">${T.mTitle}</span><span style="margin-left:auto">${kbd('esc')}</span></div>
+      <div style="font-size:11.5px;color:var(--muted)">${T.mSub}</div>
+    </div>
+    <div class="lst">
+      ${mv(true, 'DATABASE_URL', 'smalti://default/DATABASE_URL', false)}
+      ${mv(true, 'STRIPE_SECRET_KEY', 'smalti://default/STRIPE_SECRET_KEY', false)}
+      ${mv(true, 'SESSION_SECRET', 'smalti://default/SESSION_SECRET', false)}
+      ${mv(true, 'GOOGLE_SERVICE_ACCOUNT', 'smalti://default/GOOGLE_SERVICE_ACCOUNT', false)}
+      ${mv(true, 'PIN', 'smalti://default/PIN', false)}
+      ${mv(false, 'NEXT_PUBLIC_SITE_URL', '', true, T.mKeep)}
+    </div>
+    <div class="note amber"><span class="dot waiting" style="margin-top:5px"></span><span>${T.git}</span></div>
+    <div class="note"><span class="dot waiting" style="margin-top:5px;width:6px;height:6px"></span><span>${T.short}</span></div>
+    <div class="note"><span class="dot idle" style="margin-top:5px;width:6px;height:6px"></span><span>${T.expansion}</span></div>
+    ${foot(T.mKeys)}
+  </div>`;
+}
+
+const prompt = dir => `<span style="color:#7aa2f7">~/dev/acme/${dir}</span> <span style="color:#9ece6a">❯</span>`;
+const leftTerm = `${prompt('api')} claude --continue
+
+ <span style="color:#bb9af7">●</span> Bash(smalti run -- npm test -- refund)
+   <span style="color:#8b919c">⎿ DATABASE_URL=<span style="color:#7dcfff">smalti://default/DATABASE_URL</span></span>
+   <span style="color:#8b919c">  ✓ refund rounds half even (14 ms)</span>
+   <span style="color:#8b919c">  ✓ partial refund of 0.01 (9 ms)</span>
+
+ <span style="color:#8b919c">✻ Thinking… (esc to interrupt)</span>`;
+const migrateTerm = `${prompt('api')} ls -a
+.            .env         .env.production  package.json
+..           .env.example .git             src
+${prompt('api')} `;
+const rightTerm = `${prompt('web')} smalti run -- npm run dev
+
+  VITE v6.2  ready in 412 ms
+  ➜  Local:   http://localhost:5173/
+  db: <span style="color:#7dcfff">smalti://default/DATABASE_URL</span>`;
+
+const leftRunning = view === 'panel' || view === 'audit' || view === 'locked';
+const leftHead = `<span class="dot ${leftRunning ? 'working' : 'idle'}"></span>api · 1 <span style="color:var(--muted)">${leftRunning ? 'claude' : 'zsh'}</span>${leftRunning ? `<span class="lock" style="margin-left:auto">${lockIcon(true)}${T.run}</span>` : ''}`;
+const rightHead = `<span class="dot idle"></span>web · 2 <span style="color:var(--muted)">node</span><span class="lock" style="margin-left:auto">${lockIcon(true)}${T.run}</span>`;
+const vault = {panel: panelView, audit: auditView, empty: emptyView, locked: lockedView, migrate: () => ''}[view]();
+const sys = view === 'locked' ? `<div class="sys">
+    <div class="fp">◉</div>
+    <div style="font-size:13px;font-weight:600;color:#f2f2f2">${T.sysTitle}</div>
+    <div style="font-size:12px;color:#d8d8d8;margin-top:6px;line-height:1.45">${T.sysReason}</div>
+    <div class="b"><span>${T.sysPwd}</span><span>${T.sysCancel}</span></div>
+  </div><div class="sysnote">${T.sysNote}</div>` : '';
+
+document.getElementById('root').innerHTML = `<div class="desk"><div class="win">
+  <div class="strip"><span class="ws on"><span class="dot working"></span>${T.wsA}</span><span class="ws"><span class="dot idle"></span>${T.wsB}</span></div>
+  <div class="area">
+    <div class="pane on"><div class="phead">${leftHead}</div><div class="term">${view === 'migrate' ? migrateTerm : view === 'empty' ? prompt('api') + ' ' : leftTerm}</div>${view === 'migrate' ? migrateCard() : ''}</div>
+    <div class="pane"><div class="phead">${rightHead}</div><div class="term">${rightTerm}</div></div>
+    ${vault}
+  </div>
+  <div class="status"><span>${leftRunning ? T.statusL : 'api · 1 · zsh'}</span><span style="margin-left:auto">${T.statusR}</span></div>
+  ${sys}
+</div></div>`;
+</script>
+</body>
+</html>
