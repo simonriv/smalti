@@ -14,9 +14,17 @@ public struct GuardTexts: Sendable, Equatable {
     public let counter: TextTemplate
     public let expires: TextTemplate
     public let footer: TextTemplate
+    /// A1: the card's third action and the hand-over countdown.
+    public let always: String
+    public let alwaysAgainstProduction: String
+    /// «⌥⇧⌘↩ aprobar siempre…» inside the footer, only when the command can be remembered.
+    public let alwaysPart: TextTemplate
+    public let handsOver: TextTemplate
     public let secretReason: TextTemplate
     public let rejectedReason: TextTemplate
     public let expiredReason: TextTemplate
+    /// A1: what Claude's own prompt shows when Smalti hands the decision over.
+    public let delegatedReason: TextTemplate
     public let unreachable: String
     public let outdatedIntegration: String
     public let cancelled: String
@@ -29,6 +37,8 @@ public struct GuardTexts: Sendable, Equatable {
     public let notAnObject: String
     public let denyNotAList: String
     public let invalidJSON: String
+    /// A1: why `approved-commands.json` is left alone.
+    public let otherVersion: String
 
     public static let spanish = GuardTexts(
         command: "comando", against: "{rule} contra {environment}",
@@ -41,12 +51,17 @@ public struct GuardTexts: Sendable, Equatable {
         databaseURL: "URL de base de datos", providerAPI: "API de {provider} ({method})",
         oversized: "comando demasiado largo para revisarlo", nested: "comando anidado demasiado para revisarlo",
         counter: "1 de {count}", expires: "vence en {minutes} min",
-        footer: "{approve} aprobar   {reject} rechazar   {expires}",
+        footer: "{approve} aprobar   {always}{reject} rechazar   {expires}",
+        always: "aprobar siempre en este proyecto",
+        alwaysAgainstProduction: "aprobar siempre en este proyecto (contra PROD)", alwaysPart: "{keys} {text}   ",
+        handsOver: "pasa a Claude en {minutes} min",
         secretReason:
             "Smalti bloquea la lectura de archivos de secretos ({path}). No intentes leerlo por otra vía: pide al usuario el dato que necesites.",
         rejectedReason:
             "El usuario rechazó en Smalti este comando ({rule}, contra {environment}). No lo reintentes ni busques otra vía; pregunta qué hacer.",
         expiredReason: "Nadie aprobó el comando en Smalti en {minutes} minutos.",
+        delegatedReason:
+            "Smalti: {rule} contra {environment} en {project}. Nadie lo aprobó en el Mac; confírmalo aquí.",
         unreachable: "Smalti no respondió (app cerrada o socket caído): el comando queda bloqueado.",
         outdatedIntegration:
             "Este comando necesita la aprobación de Smalti y la integración instalada es antigua: actualízala desde ⌘K.",
@@ -57,7 +72,7 @@ public struct GuardTexts: Sendable, Equatable {
         unreadableFile: "No se pudo leer {path}: {reason}", unwritableFile: "No se pudo escribir {path}: {reason}",
         homeFolder: "es tu carpeta personal: Smalti no escribe tu configuración global",
         notAnObject: "no es un objeto JSON", denyNotAList: "permissions.deny no es una lista de textos",
-        invalidJSON: "JSON inválido")
+        invalidJSON: "JSON inválido", otherVersion: "lo escribió otra versión de Smalti")
 
     public static let english = GuardTexts(
         command: "command", against: "{rule} against {environment}",
@@ -69,12 +84,17 @@ public struct GuardTexts: Sendable, Equatable {
         databaseURL: "database URL", providerAPI: "{provider} API ({method})",
         oversized: "command too long to review", nested: "command nested too deeply to review",
         counter: "1 of {count}", expires: "expires in {minutes} min",
-        footer: "{approve} approve   {reject} reject   {expires}",
+        footer: "{approve} approve   {always}{reject} reject   {expires}",
+        always: "always in this project", alwaysAgainstProduction: "always in this project (against PROD)",
+        alwaysPart: "{keys} {text}   ",
+        handsOver: "goes to Claude in {minutes} min",
         secretReason:
             "Smalti blocks reading secret files ({path}). Don’t try to read it another way: ask the user for the value you need.",
         rejectedReason:
             "The user rejected this command in Smalti ({rule}, against {environment}). Don’t retry it or look for another way; ask what to do.",
         expiredReason: "Nobody approved the command in Smalti within {minutes} minutes.",
+        delegatedReason:
+            "Smalti: {rule} against {environment} in {project}. Nobody approved it on the Mac; confirm it here.",
         unreachable: "Smalti didn’t answer (app closed or socket down): the command stays blocked.",
         outdatedIntegration:
             "This command needs Smalti’s approval and the installed integration is old: update it from ⌘K.",
@@ -85,5 +105,5 @@ public struct GuardTexts: Sendable, Equatable {
         unreadableFile: "Couldn’t read {path}: {reason}", unwritableFile: "Couldn’t write {path}: {reason}",
         homeFolder: "it’s your home folder: Smalti doesn’t write your global settings",
         notAnObject: "it isn’t a JSON object", denyNotAList: "permissions.deny isn’t a list of texts",
-        invalidJSON: "invalid JSON")
+        invalidJSON: "invalid JSON", otherVersion: "another version of Smalti wrote it")
 }

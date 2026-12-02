@@ -75,6 +75,9 @@ final class AppComposition {
     /// F7.6: the updater; nil in Smalti Dev unless a UI test passes `-SmaltiUpdateFeedURL`.
     private let updates = AppComposition.makeUpdates()
     private var approvalTimer: Timer?
+    /// A1 (tests): `-SmaltiDelegateAfterSeconds`, which wins over `[guards] delegate_after_seconds`.
+    private var delegateAfterOverride: Int?
+    private var screenLock: ScreenLockObserver?
     private static let persistTimeout: Duration = .seconds(1)
 
     /// What startup reads before any infrastructure exists: launch arguments, the store and its first load.
@@ -452,7 +455,8 @@ final class AppComposition {
                 appearance?.reload(config)
                 engine?.reportsPointerWords = config.preview.hover
                 claudeTelemetry?.apply(config.extras)
-                approvals?.settings = config.guards
+                approvals?.settings = guardSettings(config.guards)
+                scheduleApprovalExpiry()
                 input?.sendPromptStyle()
             }
             mainMenu?.refresh()
@@ -1200,21 +1204,47 @@ final class AppComposition {
     private func guardedAgents(_ base: TilingController.AgentDependencies, startup: Startup)
         -> TilingController.AgentDependencies
     {
-        let approvals = AgentApprovals(
-            home: FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false),
-            timeout: startup.settings.approvalTimeout, texts: .current)
-        approvals.settings = startup.initial.config.guards
-        approvals.onChange = { [weak self] change in self?.approvalChanged(change) }
-        self.approvals = approvals
-        var agents = base
         let home = FileManager.default.homeDirectoryForCurrentUser.path(percentEncoded: false)
         let fixedRoot = startup.settings.projectPermissionsRoot
+        let projectRoot: (String) -> String = { directory in
+            fixedRoot ?? ClaudeProjectPermissions.projectRoot(containing: directory)
+        }
+        let approvals = AgentApprovals(
+            home: home, timeout: startup.settings.approvalTimeout, texts: .current, projectRoot: projectRoot)
+        delegateAfterOverride = startup.settings.delegateAfterSeconds
+        approvals.settings = guardSettings(startup.initial.config.guards)
+        // A1: approved-for-good commands, as keyed digests next to the session state.
+        let state = startup.settings.stateDirectory
+        let remembered = RememberedApprovals(
+            store: FileApprovedCommands(directory: state), digest: KeyedCommandDigest(directory: state))
+        approvals.remembered = remembered
+        approvals.onChange = { [weak self] change in self?.approvalChanged(change) }
+        self.approvals = approvals
+        watchScreenLock(lockedAtLaunch: startup.settings.isScreenLockedAtLaunch)
+        var agents = base
         agents.guards = TilingController.GuardDependencies(
             approvals: approvals, entries: { [weak self] in self?.approvalEntries() ?? [] },
             panesChanged: { [weak self] in self?.retainApprovals() },
             secrets: ProtectProjectSecrets(permissions: ClaudeProjectPermissions(), home: home),
-            projectRoot: { directory in fixedRoot ?? ClaudeProjectPermissions.projectRoot(containing: directory) })
+            projectRoot: projectRoot, remembered: remembered)
         return agents
+    }
+
+    /// `[guards]` with the tests' delegation delay, when one was given.
+    private func guardSettings(_ configured: GuardSettings) -> GuardSettings {
+        var settings = configured
+        if let seconds = delegateAfterOverride { settings.delegateAfterSeconds = seconds }
+        return settings
+    }
+
+    /// A1: a locked screen hands every waiting approval to Claude; the tests start locked with a flag.
+    private func watchScreenLock(lockedAtLaunch: Bool) {
+        let observer = ScreenLockObserver { [weak self] isLocked in
+            self?.approvals?.screenLocked(isLocked)
+            self?.scheduleApprovalExpiry()
+        }
+        screenLock = observer
+        if lockedAtLaunch { approvals?.screenLocked(true) }
     }
 
     private func approvalChanged(_ change: AgentApprovalChange) {

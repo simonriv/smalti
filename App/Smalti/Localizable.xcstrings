@@ -353,6 +353,70 @@
         }
       }
     },
+    "Approval handed to Claude": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approval handed to Claude"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprobación pasada a Claude"
+          }
+        }
+      }
+    },
+    "Approval saved in %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approval saved in %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprobación guardada en %@"
+          }
+        }
+      }
+    },
+    "Approvals of %@ forgotten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approvals of %@ forgotten"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprobaciones de %@ olvidadas"
+          }
+        }
+      }
+    },
+    "Approved by a rule of %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approved by a rule of %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprobado por regla de %@"
+          }
+        }
+      }
+    },
     "Background opacity": {
       "localizations": {
         "en": {

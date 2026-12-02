@@ -86,6 +86,8 @@ final class TilingController {
         /// ⌘K's secret rules, and the project a pane's folder belongs to.
         let secrets: ProtectProjectSecrets
         let projectRoot: (String) -> String
+        /// A1: the commands approved for good, which ⌘K lists and forgets.
+        let remembered: RememberedApprovals?
     }
 
     var onChange: ((TilingState) -> Void)?
@@ -212,6 +214,65 @@ final class TilingController {
         switch command {
         case .approve(let id): show(approvals.approve(id) ? .commandApproved : .approvalGone)
         case .reject(let id): show(approvals.reject(id) ? .commandRejected : .approvalGone)
+        case .approveAlways(let id):
+            let project = approvals.allPending.first { $0.id == id }?.project
+            approveAlways(in: project) { () throws(ApprovedCommandsError) -> ApproveAlwaysOutcome in
+                try approvals.approveAlways(id)
+            }
+        }
+    }
+
+    /// A1, ⌥⇧⌘↩: the focused pane's oldest command, approved and remembered in its project.
+    private func approveAlwaysOldest() {
+        guard let approvals = deps.agents.guards?.approvals, let pane = set.active.focusedPane else { return }
+        let project = approvals.pending(in: pane).first?.project
+        approveAlways(in: project) { () throws(ApprovedCommandsError) -> ApproveAlwaysOutcome in
+            try approvals.approveAlwaysOldest(in: pane, now: Date())
+        }
+    }
+
+    private func approveAlways(
+        in project: String?, _ decide: () throws(ApprovedCommandsError) -> ApproveAlwaysOutcome
+    ) {
+        do {
+            switch try decide() {
+            case .remembered: show(.approvalRemembered(project.map(ProjectNames.name(of:)) ?? ""))
+            case .approvedOnly: show(.commandApproved)
+            case .nothingWaiting: show(.noApprovalWaiting)
+            case .tooSoon: break
+            }
+        } catch {
+            show(.rememberedFailed(error.message(.current)))
+        }
+    }
+
+    /// A1: the focused pane's project and what is remembered in it; nil without a pane or a store.
+    private func rememberedState() -> RememberedApprovalsState? {
+        guard let remembered = deps.agents.guards?.remembered, let project = secretsProject else { return nil }
+        do {
+            return RememberedApprovalsState(project: project, entries: try remembered.entries(in: project))
+        } catch {
+            // ⌘K asks on every key, so the status bar is no place for it; the log keeps it, and a request that meets
+            // the store reports it in its pane.
+            let reason = error.message(.current)
+            logger.error("remembered approvals unavailable: \(reason, privacy: .private)")
+            return RememberedApprovalsState(project: project, entries: [])
+        }
+    }
+
+    /// A1: «Olvidar aprobaciones de “…”» (nil key) or one of them.
+    private func forget(key: String?) {
+        guard let remembered = deps.agents.guards?.remembered, let state = rememberedState() else { return }
+        do {
+            if let key {
+                guard let entry = state.entries.first(where: { $0.key == key }) else { return }
+                try remembered.forget(entry)
+            } else {
+                try remembered.forgetAll(in: state.project)
+            }
+            show(.approvalsForgotten(state.name))
+        } catch {
+            show(.rememberedFailed(error.message(.current)))
         }
     }
 
@@ -245,10 +306,20 @@ final class TilingController {
 
     /// An approval changed somewhere: the window that has the pane shows it.
     func handleApproval(_ change: AgentApprovalChange) {
-        if case .blocked(let pane, let path) = change {
+        switch change {
+        case .blocked(let pane, let path):
             guard set.workspace(containing: pane) != nil else { return }
             show(.secretBlocked(path))
-        } else {
+        case .allowedByRule(let pane, let project):
+            guard set.workspace(containing: pane) != nil else { return }
+            show(.allowedByRule(ProjectNames.name(of: project)))
+        case .rememberedUnavailable(let pane, let error):
+            guard set.workspace(containing: pane) != nil else { return }
+            show(.rememberedFailed(error.message(.current)))
+        case .delegated(let approval, _):
+            HandleApprovalChange(notifier: deps.agents.notifier, texts: .current).execute(change, in: &set)
+            if set.workspace(containing: approval.pane) != nil { show(.approvalDelegated) }
+        case .waiting, .settled:
             HandleApprovalChange(notifier: deps.agents.notifier, texts: .current).execute(change, in: &set)
         }
         publish()
@@ -292,6 +363,7 @@ final class TilingController {
             } ?? [])
         state.pendingApprovals = deps.agents.guards?.entries() ?? []
         state.secretsProject = secretsProjectState()
+        state.rememberedApprovals = rememberedState()
         state.updates = UpdatesAvailability(deps.updates)
         state.projects = projectsOffered
         return state
@@ -440,6 +512,7 @@ final class TilingController {
         }
         if let named = command.namedLayout { return { [unowned self] in perform(named) } }
         if let approval = command.approval { return { [unowned self] in decide(approval) } }
+        if let key = command.forgottenKey { return { [unowned self] in forget(key: key) } }
         if let action = layoutActions[command] { return action }
         return workspaceGoAction(command)
     }
@@ -471,6 +544,8 @@ final class TilingController {
             },
             .guardApprove: { [unowned self] in decideOldest(approve: true) },
             .guardReject: { [unowned self] in decideOldest(approve: false) },
+            .guardApproveAlways: { [unowned self] in approveAlwaysOldest() },
+            .guardForgetAll: { [unowned self] in forget(key: nil) },
             .secretsProtect: { [unowned self] in changeSecretRules(protect: true) },
             .secretsUnprotect: { [unowned self] in changeSecretRules(protect: false) },
             .terminalCopy: { [unowned self] in performInFocusedPane(.copy) },

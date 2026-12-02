@@ -78,6 +78,7 @@ public struct Keymap: Sendable, Equatable {
             (chord("p", .command), .observatoryPeriod),
             (chord("enter", .shift, .command), .guardApprove),
             (chord("escape", .shift, .command), .guardReject),
+            (chord("enter", .shift, .option, .command), .guardApproveAlways),
             (chord("m", .shift, .command), .processesToggle),
             (chord("u", .shift, .command), .portsToggle),
             (chord("backspace", .command), .processesStop),

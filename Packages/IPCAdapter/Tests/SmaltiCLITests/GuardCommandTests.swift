@@ -11,6 +11,7 @@ enum FakeAnswer: Sendable {
     case timeout
     case closed
     case garbage
+    case raw(String)
     case response(IPCResponse)
 }
 
@@ -34,6 +35,7 @@ final class FakeGuardTransport: GuardTransport, @unchecked Sendable {
         case .timeout: throw .unreachable("timeout")
         case .closed: return Data()
         case .garbage: return Data("nope\n".utf8)
+        case .raw(let line): return Data((line + "\n").utf8)
         case .response(let response): return (try? IPCCodec.encode(response)) ?? Data()
         }
     }
@@ -130,6 +132,51 @@ struct GuardCommandTests {
         let output = run(Self.bash("terraform destroy"), .response(IPCResponse(ok: true, error: nil))).output
 
         #expect(output == Self.denial(GuardTexts.spanish.unreachable))
+    }
+
+    static func question(_ reason: String) -> String {
+        let object: [String: Any] = [
+            "hookSpecificOutput": [
+                "hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason,
+            ]
+        ]
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+        return String(decoding: data, as: UTF8.self) + "\n"
+    }
+
+    /// A1: the app handed the decision to Claude, whose own prompt asks the user (also under bypassPermissions).
+    @Test func appAskPrintsAQuestionWithItsReason() {
+        let ask = IPCResponse(ok: true, error: nil, decision: .ask, reason: "confírmalo aquí")
+
+        #expect(run(Self.bash("terraform destroy"), .response(ask)).output == Self.question("confírmalo aquí"))
+    }
+
+    @Test func localDenialStandsOverAnAppAsk() {
+        let ask = IPCResponse(ok: true, error: nil, decision: .ask, reason: "confírmalo aquí")
+
+        #expect(run(Self.read("/p/.env"), .response(ask)).output.contains(#""permissionDecision":"deny""#))
+    }
+
+    /// A1 (review focus 5): a decision the CLI cannot read, as `ask` is for a CLI from before A1, denies.
+    @Test func anAnswerItCannotReadDenies() {
+        let output = run(Self.bash("terraform destroy"), .raw(#"{"ok":true,"error":null,"decision":"maybe"}"#)).output
+
+        #expect(output == Self.denial(GuardTexts.spanish.unreachable))
+    }
+
+    /// Review 1 of A1 (I1): the app only hands a decision to a CLI that says it can ask.
+    @Test func requestSaysItCanAsk() {
+        let transport = run(Self.bash("terraform destroy"), .unreachable).transport
+
+        #expect(transport.payload["accepts_ask"] as? Bool == true)
+    }
+
+    /// Review 1 of A1 (M10): an `ask` without its reason cannot be shown, so it denies.
+    @Test func askWithoutReasonDenies() {
+        let ask = IPCResponse(ok: true, error: nil, decision: .ask, reason: nil)
+
+        #expect(
+            run(Self.bash("terraform destroy"), .response(ask)).output == Self.denial(GuardTexts.spanish.unreachable))
     }
 
     @Test func appAllowIsSilent() {

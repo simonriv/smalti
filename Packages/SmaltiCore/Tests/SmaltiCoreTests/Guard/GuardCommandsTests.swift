@@ -45,7 +45,7 @@ struct GuardCommandsTests {
                 ApprovalEntry(approval: second, workspace: "rizaria"),
             ])
 
-        let listed = commands(state).filter { $0.group == .approvals }
+        let listed = commands(state).filter { $0.group == .approvals && $0.title.hasPrefix("Aprobar siempre") == false }
 
         #expect(
             listed.map(\.title) == [

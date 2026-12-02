@@ -22,6 +22,14 @@ struct GuardProtocolTests {
         #expect(decoded == response)
     }
 
+    @Test func askDecisionRoundTrips() throws {
+        let response = IPCResponse(ok: true, error: nil, decision: .ask, reason: "confírmalo aquí")
+
+        let decoded = try IPCCodec.decodeResponse(try IPCCodec.encode(response))
+
+        #expect(decoded == response)
+    }
+
     @Test func oldResponseWithoutDecisionDecodes() throws {
         let decoded = try IPCCodec.decodeResponse(Data(#"{"ok":true,"error":null}"#.utf8))
 

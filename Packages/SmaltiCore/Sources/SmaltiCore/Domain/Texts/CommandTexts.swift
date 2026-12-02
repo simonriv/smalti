@@ -27,6 +27,10 @@ public struct CommandTexts: Sendable, Equatable {
     public let reject: TextTemplate
     public let protectSecrets: TextTemplate
     public let unprotectSecrets: TextTemplate
+    /// A1.
+    public let approveAlways: TextTemplate
+    public let forgetApprovals: TextTemplate
+    public let forgetApproval: TextTemplate
     public let editedFileSubtitle: TextTemplate
     public let integrations: IntegrationTexts
     /// F8.5: "Abrir proyecto “{name}”" and the save row's subtitle.
@@ -95,7 +99,9 @@ public struct CommandTexts: Sendable, Equatable {
             one: ", retoma {count} sesión de Claude", other: ", retoma {count} sesiones de Claude"),
         exportLayout: "Exportar layout “{name}”…", approve: "Aprobar “{quote}” en {workspace}",
         reject: "Rechazar “{quote}” en {workspace}", protectSecrets: "Proteger secretos en “{name}”",
-        unprotectSecrets: "Quitar protección de secretos en “{name}”", editedFileSubtitle: "línea {line} · {elapsed}",
+        unprotectSecrets: "Quitar protección de secretos en “{name}”",
+        approveAlways: "Aprobar siempre “{quote}” en {project}", forgetApprovals: "Olvidar aprobaciones de “{name}”",
+        forgetApproval: "Olvidar “{quote}” en {name}", editedFileSubtitle: "línea {line} · {elapsed}",
         integrations: .spanish, openProject: "Abrir proyecto “{name}”",
         saveProjectSubtitle: "escribe .smalti/layout.json en {root}", projects: .spanish, time: .spanish,
         guards: .spanish,
@@ -154,7 +160,9 @@ public struct CommandTexts: Sendable, Equatable {
             one: ", resumes {count} Claude session", other: ", resumes {count} Claude sessions"),
         exportLayout: "Export Layout “{name}”…", approve: "Approve “{quote}” in {workspace}",
         reject: "Reject “{quote}” in {workspace}", protectSecrets: "Protect Secrets in “{name}”",
-        unprotectSecrets: "Remove Secret Protection in “{name}”", editedFileSubtitle: "line {line} · {elapsed}",
+        unprotectSecrets: "Remove Secret Protection in “{name}”",
+        approveAlways: "Always Approve “{quote}” in {project}", forgetApprovals: "Forget Approvals in “{name}”",
+        forgetApproval: "Forget “{quote}” in {name}", editedFileSubtitle: "line {line} · {elapsed}",
         integrations: .english, openProject: "Open Project “{name}”",
         saveProjectSubtitle: "writes .smalti/layout.json in {root}", projects: .english, time: .english,
         guards: .english,

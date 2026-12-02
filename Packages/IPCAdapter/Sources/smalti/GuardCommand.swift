@@ -60,9 +60,18 @@ enum HookOutput {
         + "\n"
 
     static func denial(_ reason: String) -> String {
+        decision("deny", reason)
+    }
+
+    /// A1: Claude asks the user with its own prompt, which also holds under `bypassPermissions`.
+    static func question(_ reason: String) -> String {
+        decision("ask", reason)
+    }
+
+    private static func decision(_ name: String, _ reason: String) -> String {
         let object: [String: Any] = [
             "hookSpecificOutput": [
-                "hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason,
+                "hookEventName": "PreToolUse", "permissionDecision": name, "permissionDecisionReason": reason,
             ]
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
@@ -116,6 +125,8 @@ enum GuardCommand {
         switch (local, app?.decision) {
         case (.deny(let denial), _): HookOutput.denial(denial.reason)
         case (_, .deny?): HookOutput.denial(app?.reason ?? texts.unreachable)
+        // Review 1 of A1: an `ask` without its reason cannot be shown, so it is read as no answer.
+        case (_, .ask?): app?.reason.map(HookOutput.question) ?? HookOutput.denial(texts.unreachable)
         case (_, .allow?): ""
         case (.allow, nil): ""
         case (.ask, nil): HookOutput.denial(texts.unreachable)
@@ -126,6 +137,8 @@ enum GuardCommand {
         var kept: [String: Any] = [
             "tool_name": screened.use.tool, "env_database_hosts": screened.environmentHosts,
             "local_verdict": screened.verdictName,
+            // A1: this CLI prints an `ask`, so the app may hand the decision to Claude.
+            "accepts_ask": true,
         ]
         let toolInput: [String: String?] = [
             "command": screened.use.command, "file_path": screened.use.filePath, "path": screened.use.searchPath,

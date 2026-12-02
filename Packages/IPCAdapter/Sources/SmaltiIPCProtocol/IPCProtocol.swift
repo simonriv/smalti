@@ -41,6 +41,8 @@ public struct IPCRequest: Equatable, Sendable {
 public enum IPCDecision: String, Codable, Equatable, Sendable {
     case allow
     case deny
+    /// A1: the hook answers `ask`, and Claude's own permission prompt decides.
+    case ask
 }
 
 /// `{"ok":…,"error":…}`; a guard answer adds `decision` and `reason` (absent in an event's answer).
