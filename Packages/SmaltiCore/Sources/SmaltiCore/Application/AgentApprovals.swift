@@ -7,14 +7,29 @@ public struct PendingApproval: Equatable, Sendable {
     public let subject: ApprovalSubject
     public let since: Date
     public let deadline: Date
+    /// A1: when it goes to Claude's own prompt; nil when delegation is off or would come after `deadline`.
+    public let delegateAt: Date?
+    /// A1: the root of the pane's project (its git root, else its directory).
+    public let project: String
+    /// A1 (review 2): false for a command the CLI cut, which «aprobar siempre» cannot remember.
+    public let canBeRemembered: Bool
 
-    public init(id: UUID, pane: PaneID, subject: ApprovalSubject, since: Date, deadline: Date) {
+    public init(
+        id: UUID, pane: PaneID, subject: ApprovalSubject, since: Date, deadline: Date, delegateAt: Date? = nil,
+        project: String = "", canBeRemembered: Bool = true
+    ) {
+        self.canBeRemembered = canBeRemembered
         self.id = id
         self.pane = pane
         self.subject = subject
         self.since = since
         self.deadline = deadline
+        self.delegateAt = delegateAt
+        self.project = project
     }
+
+    /// The next moment something happens to it on its own.
+    var nextEvent: Date { delegateAt.map { min($0, deadline) } ?? deadline }
 }
 
 /// What a key press on a pane's approval did.
@@ -29,6 +44,12 @@ public enum AgentApprovalChange: Equatable, Sendable {
     case waiting(PendingApproval)
     /// Decided, expired or dropped; `remaining` is how many still wait in the same pane.
     case settled(PendingApproval, approved: Bool, remaining: Int)
+    /// A1: handed to Claude's own permission prompt.
+    case delegated(PendingApproval, remaining: Int)
+    /// A1: approved for good in `project`, so no card was shown.
+    case allowedByRule(pane: PaneID, project: String)
+    /// A1 (review 1): the remembered approvals could not be read or written; the pane's card asks instead.
+    case rememberedUnavailable(pane: PaneID, ApprovedCommandsError)
     /// The CLI refused to let the pane's agent read a secret.
     case blocked(pane: PaneID, path: String)
 }
@@ -42,17 +63,35 @@ public final class AgentApprovals {
 
     public var settings = GuardSettings.standard
     public var onChange: ((AgentApprovalChange) -> Void)?
+    /// A1: the commands approved for good; nil remembers nothing.
+    public var remembered: RememberedApprovals?
     private let home: String
     private let timeout: TimeInterval
-    private var queue: [(approval: PendingApproval, reply: @Sendable (GuardDecision) -> Void)] = []
+    private let projectRoot: (String) -> String
+    private var isScreenLocked = false
+    private var queue: [Entry] = []
+
+    private struct Entry {
+        let approval: PendingApproval
+        let reply: @Sendable (GuardDecision) -> Void
+        /// The exact text, only in memory, for «aprobar siempre»; nil when the CLI cut it.
+        let command: String?
+        /// The CLI can print an `ask` and the guard read the whole command (final review).
+        let canBeHandedOver: Bool
+    }
     private var lastKeyDecision: [PaneID: Date] = [:]
 
     private let texts: GuardTexts
 
-    public init(home: String, timeout: TimeInterval = standardTimeout, texts: GuardTexts) {
+    /// `projectRoot` turns a request's working directory into its project's root (A1).
+    public init(
+        home: String, timeout: TimeInterval = standardTimeout, texts: GuardTexts,
+        projectRoot: @escaping (String) -> String = { $0 }
+    ) {
         self.home = home
         self.timeout = timeout
         self.texts = texts
+        self.projectRoot = projectRoot
     }
 
     public var allPending: [PendingApproval] { queue.map(\.approval) }
@@ -61,8 +100,27 @@ public final class AgentApprovals {
         allPending.filter { $0.pane == pane }
     }
 
-    /// The earliest deadline, for the app's timer.
-    public var nextDeadline: Date? { allPending.map(\.deadline).min() }
+    /// The earliest delegation or deadline, for the app's timer; with delegation off, only deadlines.
+    public var nextDeadline: Date? {
+        allPending.map { isDelegating ? $0.nextEvent : $0.deadline }.min()
+    }
+
+    /// A1: one rule for every path, read from the current settings: anything above 0 hands requests over.
+    private var isDelegating: Bool { settings.delegateAfterSeconds > 0 }
+
+    /// When the timer hands a request over; nil when it would not come before the expiry (the lock still does).
+    private var delegateAfter: TimeInterval? {
+        let seconds = TimeInterval(settings.delegateAfterSeconds)
+        return isDelegating && seconds < timeout ? seconds : nil
+    }
+
+    /// A1: with the screen locked nobody sees the card, so every request goes to Claude's own prompt at once (when
+    /// delegation is on and its CLI can ask).
+    public func screenLocked(_ isLocked: Bool) {
+        isScreenLocked = isLocked
+        guard isLocked, isDelegating else { return }
+        for entry in queue where entry.canBeHandedOver { delegate(entry.approval) }
+    }
 
     public func receive(_ request: GuardRequest) {
         if case .deny(let denial) = request.localVerdict { return blockedLocally(request, denial) }
@@ -73,8 +131,25 @@ public final class AgentApprovals {
         switch ScreenToolUse.verdict(for: request.use, context: context, home: home) {
         case .allow: request.reply(.allow)
         case .deny(let denial): request.reply(.deny(denial.reason))
-        case .ask(let subject): enqueue(request, subject)
+        case .ask(let subject): askOrRemember(request, subject)
         }
+    }
+
+    private func askOrRemember(_ request: GuardRequest, _ subject: ApprovalSubject) {
+        let project = projectRoot(request.use.cwd ?? home)
+        guard !request.isTruncated, let command = request.use.command, let remembered else {
+            return enqueue(request, subject)
+        }
+        do {
+            guard try remembered.isRemembered(command, subject: subject, project: project) else {
+                return enqueue(request, subject)
+            }
+        } catch {
+            onChange?(.rememberedUnavailable(pane: request.pane, error))
+            return enqueue(request, subject)
+        }
+        request.reply(.allow)
+        onChange?(.allowedByRule(pane: request.pane, project: project))
     }
 
     private func blockedLocally(_ request: GuardRequest, _ denial: GuardDenial) {
@@ -88,11 +163,27 @@ public final class AgentApprovals {
 
     private func enqueue(_ request: GuardRequest, _ subject: ApprovalSubject) {
         guard queue.count < Self.maximumPending else { return request.reply(.deny(texts.tooManyPending)) }
+        let canBeHandedOver = request.acceptsQuestion && subject.isFullyJudged
         let approval = PendingApproval(
             id: request.id, pane: request.pane, subject: subject, since: request.receivedAt,
-            deadline: request.receivedAt.addingTimeInterval(timeout))
-        queue.append((approval, request.reply))
+            deadline: request.receivedAt.addingTimeInterval(timeout),
+            delegateAt: canBeHandedOver ? delegateAfter.map { request.receivedAt.addingTimeInterval($0) } : nil,
+            project: projectRoot(request.use.cwd ?? home), canBeRemembered: !request.isTruncated)
+        let isHandedOverAtOnce = isScreenLocked && isDelegating && canBeHandedOver
+        queue.append(
+            Entry(
+                approval: approval, reply: request.reply, command: request.isTruncated ? nil : request.use.command,
+                canBeHandedOver: canBeHandedOver))
+        // Review 1 note: handed over at once, it never shows a card nor notifies about one.
+        guard !isHandedOverAtOnce else { return delegate(approval) }
         onChange?(.waiting(approval))
+    }
+
+    private func delegate(_ approval: PendingApproval) {
+        guard let index = queue.firstIndex(where: { $0.approval.id == approval.id }) else { return }
+        let entry = queue.remove(at: index)
+        entry.reply(.delegate(GuardReasons.delegated(approval.subject, project: approval.project, texts: texts)))
+        onChange?(.delegated(approval, remaining: pending(in: approval.pane).count))
     }
 
     /// Final review: the hook was cancelled (Claude stopped waiting): its card goes away, nobody is answered.
@@ -142,6 +233,33 @@ public final class AgentApprovals {
         settle(id, with: .allow, approved: true)
     }
 
+    /// A1, ⌥⇧⌘↩ on the pane: its oldest command, unless the card changed a moment ago.
+    public func approveAlwaysOldest(in pane: PaneID, now: Date) throws(ApprovedCommandsError) -> ApproveAlwaysOutcome {
+        if let last = lastKeyDecision[pane], now.timeIntervalSince(last) < Self.rereadInterval,
+            !pending(in: pane).isEmpty
+        {
+            return .tooSoon
+        }
+        guard let oldest = pending(in: pane).first else { return .nothingWaiting }
+        let outcome = try approveAlways(oldest.id)
+        lastKeyDecision[pane] = now
+        return outcome
+    }
+
+    /// A1: approves and remembers the command in its project. A command the CLI cut is approved but never
+    /// remembered. If the store cannot be written nothing is decided and the card stays.
+    @discardableResult
+    public func approveAlways(_ id: UUID) throws(ApprovedCommandsError) -> ApproveAlwaysOutcome {
+        guard let entry = queue.first(where: { $0.approval.id == id }) else { return .nothingWaiting }
+        guard let command = entry.command, let remembered else {
+            approve(id)
+            return .approvedOnly
+        }
+        try remembered.remember(command, subject: entry.approval.subject, project: entry.approval.project)
+        approve(id)
+        return .remembered
+    }
+
     @discardableResult
     public func reject(_ id: UUID) -> Bool {
         guard let subject = queue.first(where: { $0.approval.id == id })?.approval.subject else { return false }
@@ -151,12 +269,22 @@ public final class AgentApprovals {
     @discardableResult
     public func expire(now: Date) -> Date? {
         let minutes = max(1, Int((timeout / 60).rounded(.up)))
+        let before = pendingCounts()
         for entry in queue where entry.approval.deadline <= now {
             settle(
                 entry.approval.id, with: .deny(GuardReasons.expired(minutes: minutes, texts: texts)), approved: false)
         }
+        if isDelegating {
+            for entry in queue where entry.approval.delegateAt.map({ $0 <= now }) == true { delegate(entry.approval) }
+        }
+        // Review 2 of A1 (I2): a card that changed on its own ignores a key pressed right after, as after a key.
+        for (pane, count) in pendingCounts() where count < before[pane, default: 0] { lastKeyDecision[pane] = now }
         // Review 2: the caller reschedules from this, even when nothing expired (a clock set back).
         return nextDeadline
+    }
+
+    private func pendingCounts() -> [PaneID: Int] {
+        Dictionary(grouping: allPending, by: \.pane).mapValues(\.count)
     }
 
     public func paneClosed(_ pane: PaneID) {
@@ -201,9 +329,10 @@ public struct HandleApprovalChange {
     public func execute(_ change: AgentApprovalChange, in set: inout WorkspaceSet) {
         switch change {
         case .waiting(let approval): wait(approval, in: &set)
-        case .settled(let approval, _, let remaining) where remaining == 0:
+        case .settled(let approval, _, let remaining) where remaining == 0,
+            .delegated(let approval, let remaining) where remaining == 0:
             update(approval.pane, in: &set) { $0.approvalSettled(in: approval.pane) }
-        case .settled, .blocked: break
+        case .settled, .delegated, .blocked, .allowedByRule, .rememberedUnavailable: break
         }
     }
 

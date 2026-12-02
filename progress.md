@@ -533,3 +533,35 @@
 #### Bloque 4 · Cierre
 - [x] T11 · Mediciones, capturas, checklist, revisión final
 - [x] T12 · 0.9.0, PRs, release y despliegue
+
+## Correcciones tras el uso (2026-12-01, antes de F10)
+
+Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-12-01).
+
+- [x] `exit N` del prompt a la derecha y transitorio (PR #67)
+- [x] F7.5 · A1 Aprobar a distancia
+- [ ] Métricas de descargas en la web
+
+### F7.5 · A1 Aprobar a distancia
+
+#### Spec
+- [x] Aprobada (2026-12-01, `docs/specs/F7.5-guardas.md`, «Ampliación A1»): `ask` verificado en bypass con Claude Code 2.1.333 real
+
+#### Plan
+- [x] `docs/plans/F7.5-A1-aprobar-a-distancia.md`
+
+#### Bloque 1 · Dominio y adaptadores
+- [x] T1 · La decisión «delegar» de punta a punta
+- [x] T2 · `[guards] delegate_after_seconds`
+- [x] T3 · `AgentApprovals` delega
+- [x] T4 · Aprobaciones recordadas en el dominio
+- [x] T5 · `FileApprovedCommands` y `KeyedCommandDigest` (HMAC-SHA256 con clave por instalación, tras la revisión 1)
+- [x] Revisión intermedia 1 (1 importante, 9 menores, corregidos) + mutación 100 % (26/26 válidos)
+#### Bloque 2 · App
+- [x] T6 · Composición, flags y bloqueo de pantalla
+- [x] T7 · Tarjeta y atajo
+- [x] T8 · ⌘K
+- [x] T9 · Textos, documentos y XCUITest
+- [x] Revisión intermedia 2 (2 importantes, 8 menores, corregidos) + regresión (`ApprovalTests` 19/19, idioma 2/2) + mutación 97,8 % (sobreviviente muerto y verificado a mano)
+#### Cierre
+- [x] Revisión final (6 menores, corregidos), mutación de cierre 100 %, checklist, capturas y PR

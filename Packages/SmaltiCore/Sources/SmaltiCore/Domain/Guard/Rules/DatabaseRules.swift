@@ -13,19 +13,21 @@ struct SQLClientRule: DestructiveCommandRule {
 
     func finding(for command: SimpleCommand, context: GuardContext) -> GuardFinding? {
         guard let program = command.program else { return nil }
-        if program == "dropdb" { return finding("dropdb", command, context) }
+        if program == "dropdb" { return finding("dropdb", nil, command, context) }
         guard Self.clients.contains(program),
             !command.arguments.contains(where: { Self.informational.contains($0) })
         else { return nil }
         let text = ([command.rawText] + command.heredocs).joined(separator: "\n")
         if let keyword = Self.keywords.first(where: { Self.containsWord($0, in: text) }) {
-            return finding(context.texts.withKeyword(["program": program, "keyword": keyword]), command, context)
+            return finding(
+                context.texts.withKeyword(["program": program, "keyword": keyword]), "sql:\(program):\(keyword)",
+                command, context)
         }
         let inline = Self.inlineSQLOptions[program] ?? []
         let showsSQL = command.arguments.contains { Self.isOption($0, in: inline) }
         let readsFile = command.arguments.contains { Self.isOption($0, in: Self.fileOptions) }
         return showsSQL && !readsFile
-            ? nil : finding(context.texts.noVisibleSQL(["program": program]), command, context)
+            ? nil : finding(context.texts.noVisibleSQL(["program": program]), "sql:\(program):hidden", command, context)
     }
 
     /// `-c`, `-cSQL`, `--command`, `--command=SQL`.
@@ -35,11 +37,14 @@ struct SQLClientRule: DestructiveCommandRule {
         }
     }
 
-    private func finding(_ rule: String, _ command: SimpleCommand, _ context: GuardContext) -> GuardFinding {
+    private func finding(_ rule: String, _ ruleID: String?, _ command: SimpleCommand, _ context: GuardContext)
+        -> GuardFinding
+    {
         GuardFinding(
             rule: rule,
             environment: DestructiveCommandRules.databaseEnvironment(
-                of: command, context: context, explicitHost: Self.hostOption(command.arguments)))
+                of: command, context: context, explicitHost: Self.hostOption(command.arguments)),
+            ruleID: ruleID)
     }
 
     private static func hostOption(_ arguments: [String]) -> String? {
@@ -74,6 +79,6 @@ struct DatabaseURLRule: DestructiveCommandRule {
             HostEnvironment.classify(host: $0, settings: context.settings)
         }
         guard let worst = DetectedEnvironment.mostSevere(environments), worst.kind == .production else { return nil }
-        return GuardFinding(rule: context.texts.databaseURL, environment: worst)
+        return GuardFinding(rule: context.texts.databaseURL, environment: worst, ruleID: "database-url")
     }
 }

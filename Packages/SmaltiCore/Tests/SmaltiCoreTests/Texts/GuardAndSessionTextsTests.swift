@@ -55,7 +55,8 @@ struct GuardAndSessionTextsTests {
             approval: approval, count: 3, workspace: "web", keys: .standard, now: t0, texts: .english)
 
         #expect(card.counter == "1 of 3")
-        #expect(card.footer == "⇧⌘↩ approve   ⇧⌘⎋ reject   expires in 5 min")
+        #expect(
+            card.footer == "⇧⌘↩ approve   ⌥⇧⌘↩ always in this project (against PROD)   ⇧⌘⎋ reject   expires in 5 min")
     }
 
     @Test func rejectionReasonInEnglish() {

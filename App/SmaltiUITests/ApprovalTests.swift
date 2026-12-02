@@ -268,6 +268,8 @@ final class ApprovalTests: SmaltiUITestCase {
         app.typeKey(.escape, modifierFlags: [])
 
         app.typeKey(.escape, modifierFlags: [.command, .shift])
+        // The card changed: a key inside the reread pause is ignored.
+        usleep(600_000)
         app.typeKey(.escape, modifierFlags: [.command, .shift])
         waitFor(first, toContain: "exit=0")
         waitFor(second, toContain: "exit=0")
@@ -281,5 +283,141 @@ final class ApprovalTests: SmaltiUITestCase {
         XCTAssertFalse((app.element("smalti.approvalCommand").value as? String ?? "").contains("p4ss"))
         app.typeKey(.escape, modifierFlags: [.command, .shift])
         waitFor(out, toContain: "exit=0")
+    }
+
+    // MARK: - A1: approving at a distance
+
+    private func expectStatus(containing text: String) {
+        let status = app.element("smalti.statusBar")
+        let said = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in (status.value as? String ?? "").contains(text) }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [said], timeout: 5), .completed, "status: \(status.value ?? "nil")")
+    }
+
+    /// A1-C1: nobody decides in Smalti, so the hook asks with Claude's own prompt; the card and the amber go away.
+    func testUnansweredRequestIsHandedToClaude() throws {
+        launchSmalti(["-SmaltiDelegateAfterSeconds", "4"])
+        let out = try guardCommand(bash(Self.dataTalks))
+        // Only that it showed: reading the whole card could race the hand-over.
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+
+        waitFor(out, toContain: "exit=0", timeout: 15)
+
+        XCTAssertTrue(contents(out).contains(#""permissionDecision":"ask""#), contents(out))
+        XCTAssertTrue(contents(out).contains("Nadie lo aprobó en el Mac"), contents(out))
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+        expect(app.elements("smalti.paneStatus").firstMatch, value: "working")
+        expectStatus(containing: "Aprobación pasada a Claude")
+    }
+
+    /// A1-C2: with the screen locked the request goes to Claude at once: no card, no notification.
+    func testLockedScreenHandsOverAtOnce() throws {
+        launchSmalti(["-SmaltiScreenLocked", "YES"])
+        let out = try guardCommand(bash(Self.dataTalks))
+
+        waitFor(out, toContain: "exit=0", timeout: 10)
+
+        XCTAssertTrue(contents(out).contains(#""permissionDecision":"ask""#), contents(out))
+        XCTAssertFalse(card.exists)
+        XCTAssertFalse(contents(notices).contains("Aprobación"), "notified: \(contents(notices))")
+    }
+
+    /// Approves `command` with ⌥⇧⌘↩ and waits for the silent answer.
+    private func approveAlways(_ command: String, name: String) throws {
+        let out = try guardCommand(bash(command), name: name)
+        expectCard(command: command, environment: "PROD")
+        XCTAssertTrue(app.element("smalti.approvalAlways").exists)
+        app.typeKey(.return, modifierFlags: [.command, .shift, .option])
+        waitFor(out, toContain: "exit=0")
+        XCTAssertEqual(contents(out), "exit=0\n")
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+        expectStatus(containing: "Aprobación guardada en")
+    }
+
+    /// A1-C6: the same command in the same project is approved without a card the next time.
+    func testApproveAlwaysSkipsTheCardNextTime() throws {
+        launchSmalti()
+        try approveAlways(Self.dataTalks, name: "a")
+
+        let again = try guardCommand(bash(Self.dataTalks), name: "b")
+
+        waitFor(again, toContain: "exit=0")
+        XCTAssertEqual(contents(again), "exit=0\n")
+        XCTAssertFalse(card.exists)
+        expectStatus(containing: "Aprobado por regla de")
+    }
+
+    /// A1-C6: another command, even one character apart, asks again.
+    func testAnotherCommandStillAsks() throws {
+        launchSmalti()
+        try approveAlways(Self.dataTalks, name: "a")
+
+        let other = try guardCommand(bash(Self.dataTalks + " "), name: "b")
+
+        expectCard(command: "terraform destroy", environment: "PROD")
+        app.typeKey(.escape, modifierFlags: [.command, .shift])
+        waitFor(other, toContain: "exit=0")
+    }
+
+    /// Runs the ⌘K entry titled `title` once its row shows.
+    private func runFromPalette(_ query: String, title: String) {
+        openPalette()
+        app.typeText(query)
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 5), "no palette row \(title)")
+        app.typeKey(.return, modifierFlags: [])
+    }
+
+    /// A1-C8: forgetting all from ⌘K makes the card ask again.
+    func testForgetAllFromPaletteAsksAgain() throws {
+        launchSmalti()
+        try approveAlways(Self.dataTalks, name: "a")
+
+        runFromPalette("olvidar aprobaciones", title: "Olvidar aprobaciones de “\(projectName)”")
+        expectStatus(containing: "olvidadas")
+        let again = try guardCommand(bash(Self.dataTalks), name: "b")
+
+        expectCard(command: "terraform destroy", environment: "PROD")
+        app.typeKey(.escape, modifierFlags: [.command, .shift])
+        waitFor(again, toContain: "exit=0")
+    }
+
+    /// A1-C8: forgetting one command from ⌘K makes the card ask again for it.
+    func testForgetOneFromPaletteAsksAgain() throws {
+        launchSmalti()
+        try approveAlways(Self.dataTalks, name: "a")
+
+        runFromPalette("olvidar “terraform", title: "Olvidar “\(Self.dataTalks)” en \(projectName)")
+        expectStatus(containing: "olvidadas")
+        let again = try guardCommand(bash(Self.dataTalks), name: "b")
+
+        expectCard(command: "terraform destroy", environment: "PROD")
+        app.typeKey(.escape, modifierFlags: [.command, .shift])
+        waitFor(again, toContain: "exit=0")
+    }
+
+    /// A1: ⌘K «Aprobar siempre…» remembers like the key.
+    func testApproveAlwaysFromPalette() throws {
+        launchSmalti()
+        let first = try guardCommand(bash(Self.dataTalks), name: "a")
+        expectCard(command: "terraform destroy", environment: "PROD")
+
+        // Approval rows are not static texts; «aprobar siempre» matches only this entry.
+        openPalette()
+        app.typeText("aprobar siempre")
+        usleep(400_000)
+        app.typeKey(.return, modifierFlags: [])
+        waitFor(first, toContain: "exit=0")
+        let again = try guardCommand(bash(Self.dataTalks), name: "b")
+
+        waitFor(again, toContain: "exit=0")
+        XCTAssertEqual(contents(again), "exit=0\n")
+    }
+
+    /// The project the isolated app's panes and requests share (`-SmaltiProjectPermissionsRoot`).
+    private var projectName: String {
+        let arguments = app.launchArguments
+        guard let index = arguments.firstIndex(of: "-SmaltiProjectPermissionsRoot"), index + 1 < arguments.count
+        else { return "" }
+        return URL(filePath: arguments[index + 1]).lastPathComponent
     }
 }

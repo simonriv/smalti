@@ -148,6 +148,7 @@ struct AgentApprovalsTests {
     @Test func expireDeniesAfterDeadline() {
         let log = ReplyLog()
         let approvals = approvals()
+        approvals.settings.delegateAfterSeconds = 0
         approvals.receive(request("terraform destroy", log: log))
 
         approvals.expire(now: t0.addingTimeInterval(AgentApprovals.standardTimeout - 1))

@@ -89,7 +89,10 @@ final class CommandRowView: NSView {
     private func layoutRow() {
         let palette = theme.palette
         title.lineBreakMode = .byTruncatingTail
+        title.maximumNumberOfLines = palette.rowMaximumLines
+        title.cell?.truncatesLastVisibleLine = true
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        title.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let row = NSStackView(views: [icon, title, spacer, trailingView()])
@@ -101,6 +104,9 @@ final class CommandRowView: NSView {
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: palette.rowPadding),
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -palette.rowPadding),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
+            // A long subtitle (a whole command) stays inside the row instead of drawing over the next one.
+            row.topAnchor.constraint(greaterThanOrEqualTo: topAnchor),
+            row.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
         ])
     }
 

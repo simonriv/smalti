@@ -300,4 +300,36 @@ final class LocalizationTests: SmaltiUITestCase {
 
         XCTAssertTrue(offenders.isEmpty, "Spanish in the English approval: " + offenders.joined(separator: " | "))
     }
+
+    /// A1: «aprobar siempre», its status line and ⌘K «Olvidar…» in English.
+    func testEnglishRemoteApprovalHasNoSpanish() throws {
+        launch(XCUIApplication.isolatedSmalti(language: "en"))
+        let payload: [String: Any] = [
+            "session_id": "8f2c1a90-4d3e-4b7a-9c11-2f6e5d4c3b2a", "hook_event_name": "PreToolUse", "cwd": "/tmp",
+            "tool_name": "Bash", "tool_input": ["command": "terraform destroy -auto-approve"],
+        ]
+        let input = outputFile.appendingPathExtension("always.json")
+        let out = outputFile.appendingPathExtension("always.out")
+        try JSONSerialization.data(withJSONObject: payload).write(to: input)
+        app.run(
+            #"( "$SMALTI_CLI" guard PreToolUse < "\#(input.path(percentEncoded: false))" > "\#(out.path(percentEncoded: false))"; echo done >> "\#(out.path(percentEncoded: false))" ) &!"#
+        )
+        XCTAssertTrue(app.element("smalti.approvalCard").waitForExistence(timeout: 10))
+        collect("approval card")
+        app.typeKey(.return, modifierFlags: [.command, .shift, .option])
+        let done = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+                (try? String(contentsOf: out, encoding: .utf8))?.contains("done") == true
+            }, object: nil)
+        wait(for: [done], timeout: 10)
+        collect("status after approving always")
+
+        openPalette()
+        app.typeText("forget")
+        collect("palette forget")
+        close()
+
+        XCTAssertTrue(
+            offenders.isEmpty, "Spanish in the English remote approval: " + offenders.joined(separator: " | "))
+    }
 }

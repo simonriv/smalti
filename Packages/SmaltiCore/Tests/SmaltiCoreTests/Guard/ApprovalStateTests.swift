@@ -104,6 +104,19 @@ struct ApprovalStateTests {
         #expect(set.active.panes[0].agent?.state.kind == .waiting)
     }
 
+    /// A1: handing the last request to Claude leaves the amber; Claude's own `Notification` marks the wait again.
+    @Test func delegatedLastRequestLeavesTheAmber() {
+        var set = agentSet()
+        let pane = set.active.panes[0].id
+        let pending = PendingApproval(id: UUID(), pane: pane, subject: subject, since: t0, deadline: t0)
+        let handle = HandleApprovalChange(notifier: RecordingNotifier(), texts: .spanish)
+        handle.execute(.waiting(pending), in: &set)
+
+        handle.execute(.delegated(pending, remaining: 0), in: &set)
+
+        #expect(set.active.panes[0].agent?.state == .working)
+    }
+
     @Test func paneWithoutAgentStillNotifies() {
         let notifier = RecordingNotifier()
         var set = agentSet(withAgent: false)

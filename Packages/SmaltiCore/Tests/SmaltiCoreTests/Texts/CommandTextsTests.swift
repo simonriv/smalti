@@ -53,9 +53,14 @@ struct CommandTextsTests {
             workspaces: set, pendingApprovals: [ApprovalEntry(approval: approval, workspace: "rizaria")])
 
         let titles = CommandCatalog.commands(for: state, keymap: .standard, layouts: .standard, texts: .english)
-            .prefix(2).map(\.title)
+            .prefix(3).map(\.title)
 
-        #expect(titles == ["Approve “terraform destroy” in rizaria", "Reject “terraform destroy” in rizaria"])
+        // A1: the project is the pane's folder when the request knows none.
+        #expect(
+            titles == [
+                "Approve “terraform destroy” in rizaria", "Always Approve “terraform destroy” in rizaria",
+                "Reject “terraform destroy” in rizaria",
+            ])
     }
 
     @Test func groupsInEnglish() {

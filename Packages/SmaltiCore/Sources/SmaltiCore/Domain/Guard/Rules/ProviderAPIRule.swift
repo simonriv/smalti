@@ -17,7 +17,7 @@ struct ProviderAPIRule: DestructiveCommandRule {
         else { return nil }
         return GuardFinding(
             rule: context.texts.providerAPI(["provider": provider, "method": request.method]),
-            environment: .undetermined)
+            environment: .undetermined, ruleID: "provider-api:\(provider):\(request.method)")
     }
 
     private static func provider(of host: String, extra: [String]) -> String? {
