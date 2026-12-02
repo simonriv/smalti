@@ -77,3 +77,7 @@ Ningún tablero los dibuja. La referencia es la maqueta `docs/specs/F8.5-assets/
 ## Timeline (F9)
 
 Ningún tablero lo dibuja. La referencia es la maqueta `docs/specs/F9-assets/mockup.html` (`?view=session|search|empty|fallback|unidentified&lang=es|en`; capturas `mockup-*-{es,en}.png`): un panel de 480 pt a la derecha, sobre los paneles, con las tarjetas, chips y pie de `Observatorio.dc.html`, las filas de sesión de `Reanudar.dc.html` y el ámbar de «te espera» para el aviso de sesión sin identificar. Atajo ⇧⌘T; textos en inglés del glosario de la spec F9.
+
+## Baúl de secretos (F11)
+
+Ningún tablero lo dibuja. La referencia es la maqueta `docs/specs/F11-assets/mockup.html` (`?view=panel|migrate|audit|empty|locked&lang=es|en`; capturas `mockup-*-{es,en}.png`), aprobada por Simón el 2026-12-02: un panel de 480 pt a la derecha como el timeline de F9, con pestañas «Secretos» y «Auditoría»; la confirmación de migración es la tarjeta de F7.5 (abajo y centrada en el panel, 560 pt), con el ámbar de «te espera» para el aviso de git y para un secreto demasiado corto. La cabecera del panel muestra un candado sobrio («smalti run») mientras vive el hijo. Atajo ⇧⌘B; dentro del panel ↵ cambiar o añadir, espacio revelar, ⌘C copiar, ⌘⌫ borrar, ⇥ auditoría y esc cerrar. El diálogo de Touch ID es del sistema: solo el motivo es de Smalti.
