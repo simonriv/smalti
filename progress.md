@@ -573,4 +573,24 @@ Todo va en una sola versión, que sale al terminar estos cambios (Simón, 2026-1
 - [x] Aprobada (2026-12-01, `docs/specs/F10-revision.md`): opcional, la guardia retiene los comandos de integración, modo revisión propio en Neovim, comentarios por el `deny`
 
 ### Plan
-- [ ] `docs/plans/F10-revision.md`
+- [x] `docs/plans/F10-revision.md`
+
+#### Bloque 1 · Dominio
+- [ ] T1 · `[review]` en la configuración
+- [ ] T2 · `IntegrationCommands`
+- [ ] T3 · Comentarios, cambios y prompt
+- [ ] T4 · `IntegrationReviews` y el enganche con la guardia
+- [ ] T5 · Escribir en el panel de Claude
+#### Bloque 2 · Adaptadores
+- [ ] T6 · `GitReviewChanges`
+- [ ] T7 · Borrador, IPC y `smalti review`
+- [ ] T8 · `review.lua` y su manifiesto
+- [ ] Revisión intermedia 1 + mutación
+#### Bloque 3 · App
+- [ ] T9 · Composición y panel de revisión
+- [ ] T10 · Tarjeta, atajos, notificación y ⌘K
+- [ ] T11 · De punta a punta, plazo, textos y documentos
+- [ ] Revisión intermedia 2 + regresión + mutación
+#### Bloque 4 · Cierre
+- [ ] T12 · Capturas, checklist y revisión final
+- [ ] T13 · 0.10.0, PRs, release y despliegue
